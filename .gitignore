@@ -8,8 +8,7 @@
 # Test coverage
 /tests/coverage/
 
-# Composer
-composer.lock
+# Composer lock is committed so builds install toolkit v1.0.1, not floating dev-main.
 
 # npm
 yarn.lock
