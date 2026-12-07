@@ -8,16 +8,16 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-use WPRestAuth\AuthToolkit\Token\Generator;
-use WPRestAuth\AuthToolkit\Token\Hasher;
-use WPRestAuth\AuthToolkit\Token\RefreshTokenManager;
-use WPRestAuth\AuthToolkit\Security\IpResolver;
-use WPRestAuth\AuthToolkit\Security\UserAgent;
-use WPRestAuth\AuthToolkit\Http\Cookie;
-use WPRestAuth\AuthToolkit\Http\Cors;
-use WPRestAuth\AuthToolkit\Http\Response;
-use WPRestAuth\AuthToolkit\OAuth2\Pkce;
-use WPRestAuth\AuthToolkit\OAuth2\Scope;
+use OAuth2AuthPro\Vendor\WPRestAuth\AuthToolkit\Token\Generator;
+use OAuth2AuthPro\Vendor\WPRestAuth\AuthToolkit\Token\Hasher;
+use OAuth2AuthPro\Vendor\WPRestAuth\AuthToolkit\Token\RefreshTokenManager;
+use OAuth2AuthPro\Vendor\WPRestAuth\AuthToolkit\Security\IpResolver;
+use OAuth2AuthPro\Vendor\WPRestAuth\AuthToolkit\Security\UserAgent;
+use OAuth2AuthPro\Vendor\WPRestAuth\AuthToolkit\Http\Cookie;
+use OAuth2AuthPro\Vendor\WPRestAuth\AuthToolkit\Http\Cors;
+use OAuth2AuthPro\Vendor\WPRestAuth\AuthToolkit\Http\Response;
+use OAuth2AuthPro\Vendor\WPRestAuth\AuthToolkit\OAuth2\Pkce;
+use OAuth2AuthPro\Vendor\WPRestAuth\AuthToolkit\OAuth2\Scope;
 
 /**
  * Generate a secure random token

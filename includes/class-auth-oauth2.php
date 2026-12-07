@@ -31,7 +31,7 @@ class Auth_OAuth2 {
 	/**
 	 * Refresh token manager instance
 	 *
-	 * @var \WPRestAuth\AuthToolkit\Token\RefreshTokenManager
+	 * @var \OAuth2AuthPro\Vendor\WPRestAuth\AuthToolkit\Token\RefreshTokenManager
 	 */
 	private $refresh_token_manager;
 
@@ -58,7 +58,7 @@ class Auth_OAuth2 {
 		global $wpdb;
 
 		// Initialize refresh token manager.
-		$this->refresh_token_manager = new \WPRestAuth\AuthToolkit\Token\RefreshTokenManager(
+		$this->refresh_token_manager = new \OAuth2AuthPro\Vendor\WPRestAuth\AuthToolkit\Token\RefreshTokenManager(
 			$wpdb->prefix . 'oauth2_refresh_tokens',
 			WP_OAUTH2_SECRET,
 			'oauth2'

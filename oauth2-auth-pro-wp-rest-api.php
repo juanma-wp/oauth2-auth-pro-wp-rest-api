@@ -26,7 +26,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // Load Composer autoloader.
-if ( file_exists( __DIR__ . '/vendor/autoload.php' ) ) {
+$oauth2_prefixed_autoload = __DIR__ . '/vendor-prefixed/autoload.php';
+if ( is_readable( $oauth2_prefixed_autoload ) ) {
+	require_once $oauth2_prefixed_autoload;
+} elseif ( is_readable( __DIR__ . '/vendor/autoload.php' ) ) {
 	require_once __DIR__ . '/vendor/autoload.php';
 }
 
