@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "d71a2936224036facb81643e76a6715b",
+    "content-hash": "051de1235756d42d0fa5cff84842955e",
     "packages": [
         {
             "name": "wp-rest-auth/auth-toolkit",
