@@ -4,6 +4,7 @@ on:
   push:
     branches: [ main ]
   pull_request:
+    branches: [ main, cursor/pin-oauth-toolkit-1.0.1-27a6 ]
 
 permissions:
   contents: read
