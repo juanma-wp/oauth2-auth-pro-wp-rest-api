@@ -25,12 +25,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-// Load Composer autoloader.
-$oauth2_prefixed_autoload = __DIR__ . '/vendor-prefixed/autoload.php';
-if ( is_readable( $oauth2_prefixed_autoload ) ) {
-	require_once $oauth2_prefixed_autoload;
-} elseif ( is_readable( __DIR__ . '/vendor/autoload.php' ) ) {
-	require_once __DIR__ . '/vendor/autoload.php';
+require_once __DIR__ . '/includes/class-oauth2-prefixed-toolkit.php';
+if ( ! OAuth2_Prefixed_Toolkit::load( __DIR__ ) ) {
+	add_action( 'admin_notices', array( 'OAuth2_Prefixed_Toolkit', 'notice' ) );
+	return;
 }
 
 define( 'WP_REST_AUTH_OAUTH2_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );

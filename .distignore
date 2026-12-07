@@ -1,0 +1,18 @@
+# Files left out of the WordPress.org zip. bin/build-plugin.sh reads this list.
+/bin/
+/vendor/
+/tests/
+/build/
+/node_modules/
+.git/
+.github/
+.distignore
+composer.lock
+*.phar
+phpunit.xml
+phpunit-unit.xml
+phpcs.xml
+package.json
+package-lock.json
+/vendor-prefixed/wp-rest-auth/auth-toolkit/tests/
+/vendor-prefixed/wp-rest-auth/auth-toolkit/.github/

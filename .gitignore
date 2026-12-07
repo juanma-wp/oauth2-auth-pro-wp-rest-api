@@ -6,6 +6,10 @@
 
 # wp-env
 /.wp-env/
+.wp-env.override.json
+
+# Release zip
+/build/
 
 # Test coverage
 /tests/coverage/
