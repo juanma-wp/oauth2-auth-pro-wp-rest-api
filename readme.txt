@@ -1,4 +1,4 @@
-=== OAuth2 Auth Pro ===
+=== OAuth2 Auth Pro WP REST API ===
 Contributors: juanmaguitar
 Tags: oauth2, authentication, rest-api, pkce, security
 Requires at least: 6.2
