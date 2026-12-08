@@ -25,9 +25,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-// Load Composer autoloader.
-if ( file_exists( __DIR__ . '/vendor/autoload.php' ) ) {
-	require_once __DIR__ . '/vendor/autoload.php';
+require_once __DIR__ . '/includes/class-oauth2-prefixed-toolkit.php';
+if ( ! OAuth2_Prefixed_Toolkit::load( __DIR__ ) ) {
+	add_action( 'admin_notices', array( 'OAuth2_Prefixed_Toolkit', 'notice' ) );
+	return;
 }
 
 define( 'WP_REST_AUTH_OAUTH2_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );

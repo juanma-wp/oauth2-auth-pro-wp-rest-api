@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-use WPRestAuth\AuthToolkit\Http\CookieConfig;
+use OAuth2AuthPro\Vendor\WPRestAuth\AuthToolkit\Http\CookieConfig;
 
 /**
  * OAuth2 Cookie Configuration Class.

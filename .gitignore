@@ -1,16 +1,20 @@
 # Dependencies
 /node_modules/
 /vendor/
+/vendor-prefixed/
+/bin/strauss.phar
 
 # wp-env
 /.wp-env/
 .wp-env.override.json
 
+# Release zip
+/build/
+
 # Test coverage
 /tests/coverage/
 
-# Composer
-composer.lock
+# Composer lock is committed so builds install toolkit v1.0.1, not floating dev-main.
 
 # npm
 yarn.lock

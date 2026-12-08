@@ -8,7 +8,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-use WPRestAuth\AuthToolkit\Admin\BaseAdminSettings;
+use OAuth2AuthPro\Vendor\WPRestAuth\AuthToolkit\Admin\BaseAdminSettings;
 
 /**
  * Admin Settings for OAuth2 Authentication

@@ -1,0 +1,122 @@
+name: Both plugins coexist
+
+on:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      jwt_ref:
+        description: JWT repository ref. Defaults to main.
+        required: false
+        default: main
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  # Strauss is on main. A workflow_dispatch input can still point at another ref.
+  COEXIST_JWT_REF: main
+
+jobs:
+  coexist:
+    name: Activate both plugins and hit token endpoints
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout OAuth plugin
+        uses: actions/checkout@v4
+
+      - name: Choose the JWT ref
+        id: jwt
+        run: |
+          ref="${{ github.event.inputs.jwt_ref }}"
+          if [ -z "$ref" ]; then
+            ref="${COEXIST_JWT_REF:-main}"
+          fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          if [ "$ref" != "main" ]; then
+            echo "::warning title=Coexistence is not on JWT main::Checking out ${ref}."
+          fi
+
+      - name: Checkout JWT plugin
+        uses: actions/checkout@v4
+        with:
+          repository: juanma-wp/juanma-jwt-auth-pro
+          ref: ${{ steps.jwt.outputs.ref }}
+          path: jwt-plugin
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.1'
+          tools: composer:v2
+
+      - name: Install Node dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Build prefixed OAuth toolkit
+        run: composer install --no-dev --prefer-dist --no-progress --no-interaction
+
+      - name: Build prefixed JWT toolkit
+        working-directory: jwt-plugin/plugin/juanma-jwt-auth-pro
+        run: composer install --no-dev --prefer-dist --no-progress --no-interaction
+
+      - name: Point wp-env at both plugins
+        run: |
+          python3 -c '
+          import json
+          from pathlib import Path
+          secret = "development-secret-key-for-testing-only-never-use-in-production-this-should-be-much-longer"
+          shared = {
+              "WP_DEBUG": True,
+              "WP_DEBUG_LOG": True,
+              "WP_DEBUG_DISPLAY": False,
+              "JMJAP_SECRET": secret,
+              "JMJAP_ACCESS_TTL": 3600,
+              "JMJAP_REFRESH_TTL": 86400,
+              "WP_OAUTH2_SECRET": secret,
+              "WP_OAUTH2_ACCESS_TTL": 3600,
+              "WP_OAUTH2_REFRESH_TTL": 86400,
+          }
+          Path(".wp-env.override.json").write_text(json.dumps({
+              "plugins": [".", "./jwt-plugin/plugin/juanma-jwt-auth-pro"],
+              "config": shared,
+              "env": {"tests": {"config": shared}},
+          }, indent=2) + "\n")
+          '
+
+      - name: Start wp-env
+        run: npm run env:start
+
+      - name: Activate both plugins and request each token endpoint
+        run: |
+          npx wp-env run tests-cli wp plugin activate oauth2-auth-pro-wp-rest-api juanma-jwt-auth-pro
+          npx wp-env run tests-cli wp eval '
+            $jwt_class = "JuanmaJwtAuthPro\\Vendor\\WPRestAuth\\AuthToolkit\\Token\\RefreshTokenManager";
+            $oauth_class = "OAuth2AuthPro\\Vendor\\WPRestAuth\\AuthToolkit\\Token\\RefreshTokenManager";
+            if ( ! class_exists( $jwt_class ) || ! class_exists( $oauth_class ) ) {
+              fwrite( STDERR, "Prefixed toolkit classes were not both loaded.\n" );
+              exit( 1 );
+            }
+            if ( class_exists( "WPRestAuth\\AuthToolkit\\Token\\RefreshTokenManager" ) ) {
+              fwrite( STDERR, "Unprefixed toolkit class leaked into the request.\n" );
+              exit( 1 );
+            }
+            $jwt = rest_do_request( new WP_REST_Request( "POST", "/jwt/v1/token" ) );
+            $oauth = rest_do_request( new WP_REST_Request( "POST", "/oauth2/v1/token" ) );
+            echo "jwt=" . $jwt->get_status() . " oauth=" . $oauth->get_status() . PHP_EOL;
+            if ( 400 !== $jwt->get_status() || 400 !== $oauth->get_status() ) {
+              exit( 1 );
+            }
+          '
+
+      - name: Stop wp-env
+        if: always()
+        run: npm run env:stop

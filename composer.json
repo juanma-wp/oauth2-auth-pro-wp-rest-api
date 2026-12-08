@@ -20,7 +20,7 @@
   ],
   "require": {
     "php": ">=7.4",
-    "wp-rest-auth/auth-toolkit": "dev-main"
+    "wp-rest-auth/auth-toolkit": "^1.0.1"
   },
   "repositories": [
     {
@@ -42,6 +42,17 @@
     }
   },
   "scripts": {
+    "prefix-namespaces": [
+      "sh -c 'test -f bin/strauss.phar || (mkdir -p bin && curl -fsSL -o bin/strauss.phar https://github.com/BrianHenryIE/strauss/releases/download/0.32.0/strauss.phar)'",
+      "@php bin/strauss.phar",
+      "sh -c 'rm -f bin/strauss.phar'"
+    ],
+    "post-install-cmd": [
+      "@prefix-namespaces"
+    ],
+    "post-update-cmd": [
+      "@prefix-namespaces"
+    ],
     "env:start": "wp-env start",
     "env:stop": "wp-env stop",
     "env:clean": "wp-env clean",
@@ -58,6 +69,22 @@
   "config": {
     "allow-plugins": {
       "dealerdirect/phpcodesniffer-composer-installer": true
+    },
+    "platform": {
+      "php": "7.4.0"
+    }
+  },
+  "extra": {
+    "strauss": {
+      "target_directory": "vendor-prefixed",
+      "namespace_prefix": "OAuth2AuthPro\\Vendor\\",
+      "classmap_prefix": "OAuth2AuthPro_Vendor_",
+      "constant_prefix": "OAUTH2AUTHPRO_VENDOR_",
+      "packages": [
+        "wp-rest-auth/auth-toolkit"
+      ],
+      "update_call_sites": false,
+      "delete_vendor_packages": false
     }
   }
 }
