@@ -1,0 +1,39 @@
+{
+  "$schema": "https://playground.wordpress.net/blueprint-schema.json",
+  "meta": {
+    "title": "OAuth2 Auth Pro WP REST API",
+    "description": "Installs the plugin from the main branch, defines a demo WP_OAUTH2_SECRET, logs in, and opens Settings → OAuth2 Auth Pro. After the Strauss prefix is merged, this git checkout will not include vendor-prefixed/. Switch pluginData to a built zip URL before enabling the Playground badge.",
+    "categories": ["plugins", "demo"]
+  },
+  "preferredVersions": {
+    "php": "8.1",
+    "wp": "latest"
+  },
+  "landingPage": "/wp-admin/options-general.php?page=oauth2-auth-pro-wp-rest-api",
+  "login": true,
+  "features": {
+    "networking": true
+  },
+  "steps": [
+    {
+      "step": "defineWpConfigConsts",
+      "consts": {
+        "WP_OAUTH2_SECRET": "playground-demo-secret-key-at-least-32-characters"
+      }
+    },
+    {
+      "step": "installPlugin",
+      "pluginData": {
+        "resource": "git:directory",
+        "url": "https://github.com/juanma-wp/oauth2-auth-pro-wp-rest-api.git",
+        "ref": "main",
+        "path": "/"
+      }
+    },
+    {
+      "step": "login",
+      "username": "admin",
+      "password": "password"
+    }
+  ]
+}

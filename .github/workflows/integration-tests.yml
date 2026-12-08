@@ -5,15 +5,39 @@ on:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   integration-tests:
-    name: Integration tests (wp-env + Docker)
+    name: "Integration (${{ matrix.role }}: ${{ matrix.name }})"
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - role: latest
+            name: WordPress 7.1.5
+            core: https://wordpress.org/wordpress-7.1.5.zip
+            php: ""
+            experimental: false
+            check_debug: true
+          - role: trunk
+            name: WordPress trunk
+            core: https://wordpress.org/nightly-builds/wordpress-latest.zip
+            php: ""
+            experimental: true
+            check_debug: true
+          - role: minimum
+            name: WordPress 6.2.8
+            core: https://wordpress.org/wordpress-6.2.8.zip
+            php: ""
+            experimental: false
+            check_debug: false
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -51,11 +75,21 @@ jobs:
       - name: Install Composer dependencies
         run: composer install --prefer-dist --no-progress --no-interaction
 
+      - name: Select WordPress core
+        env:
+          WP_ENV_CORE: ${{ matrix.core }}
+          WP_ENV_PHP: ${{ matrix.php }}
+        run: sh bin/select-wp-core.sh
+
       - name: Start wp-env
         run: npm run env:start
 
-      - name: Run full test suite via wp-env
-        run: npm test
+      - name: Run integration tests
+        run: npm run test-integration
+
+      - name: Fail on plugin PHP deprecations and notices
+        if: matrix.check_debug
+        run: sh bin/check-plugin-debug-log.sh oauth2-auth-pro-wp-rest-api
 
       - name: Stop wp-env
         if: always()
