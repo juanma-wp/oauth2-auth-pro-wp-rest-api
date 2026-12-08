@@ -92,6 +92,10 @@ class HelpersIntegrationTest extends WP_UnitTestCase
         $this->assertFalse(wp_auth_oauth2_is_valid_origin(''));
 
         // A bare "*" does not allow every origin and is not combined with credentials.
+        // The toolkit reports that with _doing_it_wrong().
+        $this->setExpectedIncorrectUsage(
+            'OAuth2AuthPro\\Vendor\\WPRestAuth\\AuthToolkit\\Http\\Cors::noteBareWildcard'
+        );
         $settings['general']['cors_allowed_origins'] = '*';
         update_option('wp_rest_auth_oauth2_general_settings', $settings['general']);
 

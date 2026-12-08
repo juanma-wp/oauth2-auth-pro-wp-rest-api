@@ -12,12 +12,12 @@
             "source": {
                 "type": "git",
                 "url": "https://github.com/juanma-wp/wp-rest-auth-toolkit.git",
-                "reference": "c96bd73ce46f8e0f700d741b0275c049d0fe3efa"
+                "reference": "82e0971d2def25c8b45484e83c0ce6fb2239f666"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/juanma-wp/wp-rest-auth-toolkit/zipball/c96bd73ce46f8e0f700d741b0275c049d0fe3efa",
-                "reference": "c96bd73ce46f8e0f700d741b0275c049d0fe3efa",
+                "url": "https://api.github.com/repos/juanma-wp/wp-rest-auth-toolkit/zipball/82e0971d2def25c8b45484e83c0ce6fb2239f666",
+                "reference": "82e0971d2def25c8b45484e83c0ce6fb2239f666",
                 "shasum": ""
             },
             "require": {
@@ -78,7 +78,7 @@
                 "source": "https://github.com/juanma-wp/wp-rest-auth-toolkit/tree/cursor/cors-cookie-hardening-1548",
                 "issues": "https://github.com/juanma-wp/wp-rest-auth-toolkit/issues"
             },
-            "time": "2026-12-08T15:46:40+00:00"
+            "time": "2026-12-08T15:53:49+00:00"
         }
     ],
     "packages-dev": [
