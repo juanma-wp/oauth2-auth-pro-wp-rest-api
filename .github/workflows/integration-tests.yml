@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   integration-tests:
-    name: Integration (${{ matrix.name }})
+    name: "Integration (${{ matrix.role }}: ${{ matrix.name }})"
     runs-on: ubuntu-latest
     timeout-minutes: 30
     continue-on-error: ${{ matrix.experimental }}
@@ -20,17 +20,20 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: WordPress 7.1.5
+          - role: latest
+            name: WordPress 7.1.5
             core: https://wordpress.org/wordpress-7.1.5.zip
             php: ""
             experimental: false
             check_debug: true
-          - name: WordPress trunk
+          - role: trunk
+            name: WordPress trunk
             core: https://wordpress.org/nightly-builds/wordpress-latest.zip
             php: ""
             experimental: true
             check_debug: true
-          - name: WordPress 6.2.8
+          - role: minimum
+            name: WordPress 6.2.8
             core: https://wordpress.org/wordpress-6.2.8.zip
             php: ""
             experimental: false

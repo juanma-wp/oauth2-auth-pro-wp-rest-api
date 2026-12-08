@@ -1,10 +1,27 @@
 # OAuth2 Auth Pro - WP REST API
 
-[![Unit Tests](https://github.com/juanma-wp/wp-rest-auth-oauth2/actions/workflows/unit-tests.yml/badge.svg?branch=main)](https://github.com/juanma-wp/wp-rest-auth-oauth2/actions/workflows/unit-tests.yml)
-[![Integration Tests](https://github.com/juanma-wp/wp-rest-auth-oauth2/actions/workflows/integration-tests.yml/badge.svg?branch=main)](https://github.com/juanma-wp/wp-rest-auth-oauth2/actions/workflows/integration-tests.yml)
-[![PHPCS](https://github.com/juanma-wp/wp-rest-auth-oauth2/actions/workflows/phpcs.yml/badge.svg?branch=main)](https://github.com/juanma-wp/wp-rest-auth-oauth2/actions/workflows/phpcs.yml)
+<!-- version-badges: requires=6.2 tested=7.1 php=7.4 -->
+[![WordPress](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjuanma-wp%2Foauth2-auth-pro-wp-rest-api%2Fbadges%2Fwordpress-minimum.json)](https://github.com/juanma-wp/oauth2-auth-pro-wp-rest-api/actions/workflows/integration-tests.yml)
+[![tested up to](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjuanma-wp%2Foauth2-auth-pro-wp-rest-api%2Fbadges%2Fwordpress-tested.json)](https://github.com/juanma-wp/oauth2-auth-pro-wp-rest-api/actions/workflows/integration-tests.yml)
+[![PHP](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjuanma-wp%2Foauth2-auth-pro-wp-rest-api%2Fbadges%2Fphp.json)](https://github.com/juanma-wp/oauth2-auth-pro-wp-rest-api/actions/workflows/unit-tests.yml)
+[![WordPress trunk](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjuanma-wp%2Foauth2-auth-pro-wp-rest-api%2Fbadges%2Fwordpress-trunk.json)](https://github.com/juanma-wp/oauth2-auth-pro-wp-rest-api/actions/workflows/integration-tests.yml)
 
-[![License: GPL v2](https://img.shields.io/badge/License-GPL%20v2-blue.svg)](https://www.gnu.org/licenses/old-licenses/gpl-2.0.en.html) [![WordPress](https://img.shields.io/badge/WordPress-%3E%3D5.6-blue.svg)](https://wordpress.org) [![PHP Version](https://img.shields.io/badge/PHP-%3E%3D7.4-blue.svg)](https://php.net)
+[![Unit Tests](https://github.com/juanma-wp/oauth2-auth-pro-wp-rest-api/actions/workflows/unit-tests.yml/badge.svg?branch=main)](https://github.com/juanma-wp/oauth2-auth-pro-wp-rest-api/actions/workflows/unit-tests.yml)
+[![Integration Tests](https://github.com/juanma-wp/oauth2-auth-pro-wp-rest-api/actions/workflows/integration-tests.yml/badge.svg?branch=main)](https://github.com/juanma-wp/oauth2-auth-pro-wp-rest-api/actions/workflows/integration-tests.yml)
+[![PHPCS](https://github.com/juanma-wp/oauth2-auth-pro-wp-rest-api/actions/workflows/phpcs.yml/badge.svg?branch=main)](https://github.com/juanma-wp/oauth2-auth-pro-wp-rest-api/actions/workflows/phpcs.yml)
+[![Plugin Check](https://github.com/juanma-wp/oauth2-auth-pro-wp-rest-api/actions/workflows/plugin-check.yml/badge.svg?branch=main)](https://github.com/juanma-wp/oauth2-auth-pro-wp-rest-api/actions/workflows/plugin-check.yml)
+[![GitHub release](https://img.shields.io/github/v/release/juanma-wp/oauth2-auth-pro-wp-rest-api)](https://github.com/juanma-wp/oauth2-auth-pro-wp-rest-api/releases/latest)
+[![License: GPL-2.0-or-later](https://img.shields.io/badge/License-GPL--2.0--or--later-blue)](https://www.gnu.org/licenses/gpl-2.0.html)
+
+<!--
+Playground badge stays commented out until a stable built-zip URL exists.
+The blueprint at .wordpress-org/blueprints/blueprint.json installs this
+repository from main, which works before Strauss. After Strauss merges, that
+checkout has no vendor-prefixed/. Point pluginData at a release asset or other
+built zip, then uncomment:
+
+[![Try it in Playground](https://img.shields.io/badge/Try%20it%20in%20Playground-3858e9?logo=wordpress&logoColor=white)](https://playground.wordpress.net/?blueprint-url=https://raw.githubusercontent.com/juanma-wp/oauth2-auth-pro-wp-rest-api/main/.wordpress-org/blueprints/blueprint.json)
+-->
 
 Secure OAuth2 authentication for headless WordPress, SPAs, and mobile apps. No bloat, no upselling.
 
@@ -252,7 +269,7 @@ Check out our companion plugin: **JWT Auth Pro - Secure Refresh Tokens**
 
 ## 📝 Requirements
 
-- WordPress 5.6+
+- WordPress 6.2+ (tested up to 7.1)
 - PHP 7.4+
 - HTTPS (recommended for production)
 
