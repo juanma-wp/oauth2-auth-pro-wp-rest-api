@@ -1,0 +1,44 @@
+name: plugin-check
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Plugin Check on WordPress 7.1.5
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.1'
+          tools: composer:v2
+
+      - name: Install plugin production dependencies
+        run: composer install --no-dev --prefer-dist --no-progress --no-interaction
+
+      - name: Run plugin check
+        uses: wordpress/plugin-check-action@v1
+        with:
+          repo-token: ''
+          build-dir: '.'
+          checks: ''
+          exclude-checks: ''
+          categories: 'plugin_repo'
+          exclude-directories: 'tests,vendor,node_modules'
+          ignore-warnings: ''
+          ignore-errors: ''
+          include-experimental: ''
+          wp-version: '7.1.5'
