@@ -16,8 +16,8 @@ permissions:
   contents: read
 
 env:
-  # Temporary: the JWT bearer-passthrough branch. Switch back to main after both PRs merge.
-  COEXIST_JWT_REF: cursor/bearer-passthrough-27a6
+  # JWT bearer passthrough is on main.
+  COEXIST_JWT_REF: main
 
 jobs:
   coexist:
