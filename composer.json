@@ -20,7 +20,7 @@
   ],
   "require": {
     "php": ">=7.4",
-    "wp-rest-auth/auth-toolkit": "dev-main"
+    "wp-rest-auth/auth-toolkit": "^1.0.1"
   },
   "repositories": [
     {
@@ -58,6 +58,9 @@
   "config": {
     "allow-plugins": {
       "dealerdirect/phpcodesniffer-composer-installer": true
+    },
+    "platform": {
+      "php": "7.4.0"
     }
   }
 }

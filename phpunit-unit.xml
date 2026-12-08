@@ -11,6 +11,7 @@
     <testsuites>
         <testsuite name="unit">
             <file>./tests/unit/BasicHelpersTest.php</file>
+            <file>./tests/unit/RefreshTokenManagerCtorTest.php</file>
         </testsuite>
     </testsuites>
 </phpunit>
