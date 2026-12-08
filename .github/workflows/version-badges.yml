@@ -37,6 +37,9 @@ jobs:
       github.event.workflow_run.head_branch == 'main' &&
       github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
+    concurrency:
+      group: version-badges-publish
+      cancel-in-progress: false
     permissions:
       contents: write
     steps:
@@ -64,23 +67,32 @@ jobs:
           gh api --paginate "/repos/${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id }}/jobs?per_page=100" \
             --jq '.jobs[] | {name,conclusion}' | jq -s '.' > /tmp/jobs.json
 
-      - name: Write endpoint JSON
-        run: |
-          php source/bin/version-badges.php render \
-            --readme source/readme.txt \
-            --jobs /tmp/jobs.json \
-            --workflow "${{ github.event.workflow_run.name }}" \
-            --out badge-branch
-
       - name: Push badges branch
         working-directory: badge-branch
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add wordpress-minimum.json wordpress-tested.json wordpress-trunk.json php.json state.json
-          if git diff --cached --quiet; then
-            echo "Badge JSON unchanged."
-            exit 0
-          fi
-          git commit -m "Update version badges from ${{ github.event.workflow_run.name }} ${{ github.event.workflow_run.head_sha }}"
-          git push
+          attempt=1
+          while [ "$attempt" -le 5 ]; do
+            git fetch origin badges
+            git reset --hard origin/badges
+            php ../source/bin/version-badges.php render \
+              --readme ../source/readme.txt \
+              --jobs /tmp/jobs.json \
+              --workflow "${{ github.event.workflow_run.name }}" \
+              --out .
+            git add wordpress-minimum.json wordpress-tested.json wordpress-trunk.json php.json state.json
+            if git diff --cached --quiet; then
+              echo "Badge JSON unchanged."
+              exit 0
+            fi
+            git commit -m "Update version badges from ${{ github.event.workflow_run.name }} ${{ github.event.workflow_run.head_sha }}"
+            if git push origin HEAD:badges; then
+              exit 0
+            fi
+            echo "Push rejected by a concurrent update. Retrying (${attempt})."
+            attempt=$((attempt + 1))
+            sleep $((attempt * 2))
+          done
+          echo "Could not push the badges branch."
+          exit 1
