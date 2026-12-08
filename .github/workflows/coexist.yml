@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       jwt_ref:
-        description: JWT repository ref. Defaults to main once that branch has Strauss.
+        description: JWT repository ref. Defaults to main.
         required: false
         default: main
         type: string
@@ -16,10 +16,8 @@ permissions:
   contents: read
 
 env:
-  # main is the default after the JWT Strauss branch merges. Until then this
-  # points at the open PR. A workflow_dispatch input replaces it. The job warns
-  # when the ref is not main so the switch is visible.
-  COEXIST_JWT_REF: cursor/strauss-prefix-jwt-27a6
+  # Strauss is on main. A workflow_dispatch input can still point at another ref.
+  COEXIST_JWT_REF: main
 
 jobs:
   coexist:
@@ -39,7 +37,7 @@ jobs:
           fi
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
           if [ "$ref" != "main" ]; then
-            echo "::warning title=Coexistence is not on JWT main::Checking out ${ref}. Set COEXIST_JWT_REF to main, or delete it, once the JWT Strauss changes are on main."
+            echo "::warning title=Coexistence is not on JWT main::Checking out ${ref}."
           fi
 
       - name: Checkout JWT plugin
