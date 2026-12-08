@@ -39,7 +39,7 @@ jobs:
           categories: 'plugin_repo'
           exclude-directories: 'tests,vendor,node_modules,bin,.github'
           exclude-files: '.wp-env.json,.phpunit.result.cache,.gitignore,.distignore,composer.json,composer.lock,package.json,package-lock.json'
-          ignore-errors: 'WordPress.WP.I18n.TextDomainMismatch'
+          ignore-codes: 'WordPress.WP.I18n.TextDomainMismatch'
           ignore-warnings: ''
           include-experimental: ''
           wp-version: '7.1.5'
