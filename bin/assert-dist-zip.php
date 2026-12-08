@@ -24,10 +24,10 @@ foreach ( array( 'zip', 'lock', 'prefix' ) as $required ) {
 $failures = array();
 $zip_path = $options['zip'];
 $prefix   = $options['prefix'];
+$expected = 'v1.3.0';
 
 $lock = json_decode( file_get_contents( $options['lock'] ), true );
-$locked   = null;
-$expected = '';
+$locked = null;
 foreach ( $lock['packages'] ?? array() as $package ) {
 	if ( 'wp-rest-auth/auth-toolkit' === ( $package['name'] ?? '' ) ) {
 		$locked = $package;
@@ -36,26 +36,8 @@ foreach ( $lock['packages'] ?? array() as $package ) {
 }
 if ( null === $locked ) {
 	$failures[] = 'composer.lock does not contain wp-rest-auth/auth-toolkit.';
-} else {
-	$locked_version = (string) ( $locked['version'] ?? '' );
-	$alias          = '';
-	foreach ( $lock['aliases'] ?? array() as $entry ) {
-		if ( ! is_array( $entry ) ) {
-			continue;
-		}
-		if ( 'wp-rest-auth/auth-toolkit' === ( $entry['package'] ?? '' ) && $locked_version === ( $entry['version'] ?? '' ) ) {
-			$alias = (string) ( $entry['alias'] ?? '' );
-			break;
-		}
-	}
-	$is_release = in_array( $locked_version, array( '1.3.0', 'v1.3.0' ), true );
-	$is_branch  = 0 === strpos( $locked_version, 'dev-' ) && '1.3.0' === $alias;
-	if ( $is_release || $is_branch ) {
-		// installed.json records the lock version. A dev branch aliased as 1.3.0 stays dev-* there.
-		$expected = $locked_version;
-	} else {
-		$failures[] = 'composer.lock toolkit version is ' . ( '' !== $locked_version ? $locked_version : 'missing' ) . ', expected v1.3.0 or a dev branch aliased as 1.3.0.';
-	}
+} elseif ( $expected !== ( $locked['version'] ?? '' ) ) {
+	$failures[] = 'composer.lock toolkit version is ' . ( $locked['version'] ?? 'missing' ) . ", expected {$expected}.";
 }
 
 $zip = new ZipArchive();
@@ -109,10 +91,8 @@ for ( $i = 0; $i < $zip->numFiles; $i++ ) {
 				continue;
 			}
 			$installed_match = true;
-			$installed_version = (string) ( $package['version'] ?? '' );
-			if ( '' === $expected || $expected !== $installed_version ) {
-				$wanted      = '' !== $expected ? $expected : 'v1.3.0 or a dev branch aliased as 1.3.0';
-				$failures[] = 'Installed toolkit version is ' . ( '' !== $installed_version ? $installed_version : 'missing' ) . ", expected {$wanted}.";
+			if ( $expected !== ( $package['version'] ?? '' ) ) {
+				$failures[] = 'Installed toolkit version is ' . ( $package['version'] ?? 'missing' ) . ", expected {$expected}.";
 			}
 			$reference  = $package['dist']['reference'] ?? ( $package['source']['reference'] ?? '' );
 			$locked_ref = '';

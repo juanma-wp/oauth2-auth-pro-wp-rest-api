@@ -20,7 +20,7 @@
   ],
   "require": {
     "php": ">=7.4",
-    "wp-rest-auth/auth-toolkit": "dev-cursor/cors-cookie-hardening-1548 as 1.3.0"
+    "wp-rest-auth/auth-toolkit": "^1.3.0"
   },
   "repositories": [
     {
