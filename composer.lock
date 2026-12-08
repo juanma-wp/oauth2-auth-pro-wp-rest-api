@@ -4,20 +4,20 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "051de1235756d42d0fa5cff84842955e",
+    "content-hash": "ecf6752bb904e33bf28ebb93ea6df6e7",
     "packages": [
         {
             "name": "wp-rest-auth/auth-toolkit",
-            "version": "1.0.1",
+            "version": "dev-cursor/bearer-passthrough-27a6",
             "source": {
                 "type": "git",
                 "url": "https://github.com/juanma-wp/wp-rest-auth-toolkit.git",
-                "reference": "4dec5de1dc605bfeb33e077812f5d7b307033604"
+                "reference": "4f0460efa3350030dcb1587d99ab58cbd4efecb4"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/juanma-wp/wp-rest-auth-toolkit/zipball/4dec5de1dc605bfeb33e077812f5d7b307033604",
-                "reference": "4dec5de1dc605bfeb33e077812f5d7b307033604",
+                "url": "https://api.github.com/repos/juanma-wp/wp-rest-auth-toolkit/zipball/4f0460efa3350030dcb1587d99ab58cbd4efecb4",
+                "reference": "4f0460efa3350030dcb1587d99ab58cbd4efecb4",
                 "shasum": ""
             },
             "require": {
@@ -75,10 +75,10 @@
                 "wordpress"
             ],
             "support": {
-                "source": "https://github.com/juanma-wp/wp-rest-auth-toolkit/tree/v1.0.1",
+                "source": "https://github.com/juanma-wp/wp-rest-auth-toolkit/tree/cursor/bearer-passthrough-27a6",
                 "issues": "https://github.com/juanma-wp/wp-rest-auth-toolkit/issues"
             },
-            "time": "2026-12-07T18:16:03+00:00"
+            "time": "2026-12-08T12:10:23+00:00"
         }
     ],
     "packages-dev": [
@@ -2390,9 +2390,18 @@
             "time": "2025-08-10T04:54:36+00:00"
         }
     ],
-    "aliases": [],
+    "aliases": [
+        {
+            "package": "wp-rest-auth/auth-toolkit",
+            "version": "dev-cursor/bearer-passthrough-27a6",
+            "alias": "1.1.0",
+            "alias_normalized": "1.1.0.0"
+        }
+    ],
     "minimum-stability": "stable",
-    "stability-flags": [],
+    "stability-flags": {
+        "wp-rest-auth/auth-toolkit": 20
+    },
     "prefer-stable": false,
     "prefer-lowest": false,
     "platform": {

@@ -24,7 +24,8 @@ foreach ( array( 'zip', 'lock', 'prefix' ) as $required ) {
 $failures = array();
 $zip_path = $options['zip'];
 $prefix   = $options['prefix'];
-$expected = '1.0.1';
+// Branch alias until v1.1.0 is tagged. Then set this back to the tagged version.
+$expected = 'dev-cursor/bearer-passthrough-27a6';
 
 $lock = json_decode( file_get_contents( $options['lock'] ), true );
 $locked = null;

@@ -16,8 +16,8 @@ permissions:
   contents: read
 
 env:
-  # Strauss is on main. A workflow_dispatch input can still point at another ref.
-  COEXIST_JWT_REF: main
+  # Temporary: the JWT bearer-passthrough branch. Switch back to main after both PRs merge.
+  COEXIST_JWT_REF: cursor/bearer-passthrough-27a6
 
 jobs:
   coexist:
@@ -116,6 +116,9 @@ jobs:
               exit( 1 );
             }
           '
+
+      - name: Authenticate each plugin's real token while both are active
+        run: npx wp-env run tests-cli wp eval-file wp-content/plugins/oauth2-auth-pro-wp-rest-api/tests/coexist-cross-auth.php
 
       - name: Stop wp-env
         if: always()

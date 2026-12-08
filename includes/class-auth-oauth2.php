@@ -17,6 +17,7 @@ class Auth_OAuth2 {
 
 	const CODE_TTL                   = 300;     // 5 minutes.
 	const TOKEN_TTL                  = 3600;   // 1 hour.
+	const ACCESS_TOKEN_PREFIX        = 'wpoauth2_';
 	const OPTION_CLIENTS             = 'oauth2_clients';
 	const OAUTH2_REFRESH_COOKIE_NAME = 'wp_oauth2_refresh_token';
 	const REFRESH_TTL                = 2592000; // 30 days.
@@ -1137,21 +1138,8 @@ class Auth_OAuth2 {
 		// Consume the authorization code.
 		delete_transient( $this->code_key( $code ) );
 
-		// Generate access token.
-		$access_token    = wp_auth_oauth2_generate_token( 48 );
 		$approved_scopes = $code_data['scopes'] ?? array( 'read' );
-
-		// Store access token with approved scopes.
-		set_transient(
-			$this->token_key( $access_token ),
-			array(
-				'user_id'   => $code_data['user_id'],
-				'client_id' => $client_id,
-				'scopes'    => $approved_scopes,
-				'created'   => time(),
-			),
-			self::TOKEN_TTL
-		);
+		$access_token    = $this->issue_access_token( (int) $code_data['user_id'], $client_id, $approved_scopes );
 
 		// Generate refresh token.
 		$now             = time();
@@ -1295,21 +1283,8 @@ class Auth_OAuth2 {
 			);
 		}
 
-		// Generate new access token.
-		$access_token    = wp_auth_oauth2_generate_token( 48 );
 		$approved_scopes = json_decode( $token_data['scopes'], true ) ?? array( 'read' );
-
-		// Store access token with approved scopes.
-		set_transient(
-			$this->token_key( $access_token ),
-			array(
-				'user_id'   => $token_data['user_id'],
-				'client_id' => $token_data['client_id'],
-				'scopes'    => $approved_scopes,
-				'created'   => time(),
-			),
-			self::TOKEN_TTL
-		);
+		$access_token    = $this->issue_access_token( (int) $token_data['user_id'], (string) $token_data['client_id'], $approved_scopes );
 
 		// Optionally rotate refresh token for better security.
 		if ( apply_filters( 'wp_auth_oauth2_rotate_oauth2_refresh_token', true ) ) {
@@ -1424,12 +1399,58 @@ class Auth_OAuth2 {
 	}
 
 	/**
+	 * Issue an access token and store it for this plugin.
+	 *
+	 * New tokens start with ACCESS_TOKEN_PREFIX. Tokens issued before that
+	 * prefix still authenticate while their transient exists.
+	 *
+	 * @param int    $user_id   User ID.
+	 * @param string $client_id Client ID.
+	 * @param array  $scopes    Granted scopes.
+	 * @return string Access token.
+	 */
+	public function issue_access_token( int $user_id, string $client_id, array $scopes ): string {
+		$access_token = self::ACCESS_TOKEN_PREFIX . wp_auth_oauth2_generate_token( 48 );
+
+		set_transient(
+			$this->token_key( $access_token ),
+			array(
+				'user_id'   => $user_id,
+				'client_id' => $client_id,
+				'scopes'    => $scopes,
+				'created'   => time(),
+			),
+			self::TOKEN_TTL
+		);
+
+		return $access_token;
+	}
+
+	/**
+	 * Whether this plugin should handle the Bearer token.
+	 *
+	 * A prefixed token is ours even after it expires. An older unprefixed
+	 * token is ours only while its transient is still stored.
+	 *
+	 * @param string $token Access token.
+	 * @return bool
+	 */
+	public function is_plugin_access_token( string $token ): bool {
+		if ( 0 === strpos( $token, self::ACCESS_TOKEN_PREFIX ) ) {
+			return true;
+		}
+
+		$stored = get_transient( $this->token_key( $token ) );
+		return ! empty( $stored );
+	}
+
+	/**
 	 * Authenticate bearer token
 	 *
 	 * Validates access token and returns authenticated user.
 	 *
 	 * @param string $token Access token.
-	 * @return WP_User|WP_Error User object or error.
+	 * @return true|WP_Error True when the user is set, or an error.
 	 */
 	public function authenticate_bearer( string $token ) {
 		$token_data = get_transient( $this->token_key( $token ) );

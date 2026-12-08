@@ -14,6 +14,7 @@
             <file>./tests/unit/RefreshTokenManagerCtorTest.php</file>
             <file>./tests/unit/PrefixedToolkitGuardTest.php</file>
             <file>./tests/unit/NoUnprefixedToolkitTest.php</file>
+            <file>./tests/unit/BearerPassthroughTest.php</file>
         </testsuite>
     </testsuites>
 </phpunit>
