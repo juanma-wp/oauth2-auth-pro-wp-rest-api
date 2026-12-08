@@ -24,7 +24,7 @@ foreach ( array( 'zip', 'lock', 'prefix' ) as $required ) {
 $failures = array();
 $zip_path = $options['zip'];
 $prefix   = $options['prefix'];
-$expected = '1.0.1';
+$expected = 'v1.1.0';
 
 $lock = json_decode( file_get_contents( $options['lock'] ), true );
 $locked = null;

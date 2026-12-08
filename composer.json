@@ -20,7 +20,7 @@
   ],
   "require": {
     "php": ">=7.4",
-    "wp-rest-auth/auth-toolkit": "^1.0.1"
+    "wp-rest-auth/auth-toolkit": "^1.1.0"
   },
   "repositories": [
     {

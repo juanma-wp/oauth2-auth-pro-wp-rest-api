@@ -4,20 +4,20 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "051de1235756d42d0fa5cff84842955e",
+    "content-hash": "ce19b78907e8378676f71eedd9fea705",
     "packages": [
         {
             "name": "wp-rest-auth/auth-toolkit",
-            "version": "1.0.1",
+            "version": "v1.1.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/juanma-wp/wp-rest-auth-toolkit.git",
-                "reference": "4dec5de1dc605bfeb33e077812f5d7b307033604"
+                "reference": "539b6c7685a2756a3de5eaf19d933013222213a8"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/juanma-wp/wp-rest-auth-toolkit/zipball/4dec5de1dc605bfeb33e077812f5d7b307033604",
-                "reference": "4dec5de1dc605bfeb33e077812f5d7b307033604",
+                "url": "https://api.github.com/repos/juanma-wp/wp-rest-auth-toolkit/zipball/539b6c7685a2756a3de5eaf19d933013222213a8",
+                "reference": "539b6c7685a2756a3de5eaf19d933013222213a8",
                 "shasum": ""
             },
             "require": {
@@ -75,10 +75,10 @@
                 "wordpress"
             ],
             "support": {
-                "source": "https://github.com/juanma-wp/wp-rest-auth-toolkit/tree/v1.0.1",
+                "source": "https://github.com/juanma-wp/wp-rest-auth-toolkit/tree/v1.1.0",
                 "issues": "https://github.com/juanma-wp/wp-rest-auth-toolkit/issues"
             },
-            "time": "2026-12-07T18:16:03+00:00"
+            "time": "2026-12-08T12:26:25+00:00"
         }
     ],
     "packages-dev": [

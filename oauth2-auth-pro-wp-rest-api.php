@@ -146,43 +146,27 @@ class WP_REST_Auth_OAuth2 {
 	}
 
 	/**
-	 * Maybe authenticate via Bearer token
+	 * Authenticate a Bearer token only when it belongs to this plugin.
 	 *
-	 * Attempts OAuth2 Bearer token authentication for REST API requests.
+	 * A JWT or any other unrecognized Bearer value is left unchanged.
 	 *
 	 * @param WP_Error|null|bool $result Authentication result.
-	 * @return WP_Error|null|bool Modified authentication result.
+	 * @return WP_Error|null|true|bool Authentication result.
 	 */
 	public function maybe_auth_bearer( $result ) {
-		error_log( 'OAuth2 Debug: maybe_auth_bearer called - result: ' . wp_json_encode( $result ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+		$token = \OAuth2AuthPro\Vendor\WPRestAuth\AuthToolkit\Http\BearerToken::extract( $this->get_auth_header() );
+		$auth  = $this->auth_oauth2;
 
-		if ( ! empty( $result ) ) {
-			error_log( 'OAuth2 Debug: Result already set, returning early' );
-			return $result;
-		}
-
-		$auth_header = $this->get_auth_header();
-		error_log( 'OAuth2 Debug: Auth header: ' . ( $auth_header ? $auth_header : 'NONE' ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-
-		if ( ! $auth_header || 0 !== stripos( $auth_header, 'Bearer ' ) ) {
-			error_log( 'OAuth2 Debug: No Bearer token found in header' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-			return $result;
-		}
-
-		$token = trim( substr( $auth_header, 7 ) );
-		error_log( 'OAuth2 Debug: Extracted token: ' . substr( $token, 0, 10 ) . '...' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-
-		// Try OAuth2 authentication.
-		$oauth_result = $this->auth_oauth2->authenticate_bearer( $token );
-		error_log( 'OAuth2 Debug: OAuth2 auth result: ' . ( is_wp_error( $oauth_result ) ? $oauth_result->get_error_message() : 'SUCCESS' ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-
-		if ( is_wp_error( $oauth_result ) ) {
-			return $oauth_result;
-		}
-
-		// Authentication succeeded, return null to allow default handling.
-		error_log( 'OAuth2 Debug: Returning null to allow default handling, user: ' . get_current_user_id() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-		return null;
+		return \OAuth2AuthPro\Vendor\WPRestAuth\AuthToolkit\Http\BearerToken::apply(
+			$result,
+			$token,
+			static function ( $candidate ) use ( $auth ) {
+				return $auth->is_plugin_access_token( $candidate );
+			},
+			static function ( $candidate ) use ( $auth ) {
+				return $auth->authenticate_bearer( $candidate );
+			}
+		);
 	}
 
 	/**
