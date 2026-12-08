@@ -171,10 +171,11 @@ With a valid access token, test making API calls:
 
 **Solution**:
 1. Go to WordPress Admin → Settings → WP REST Auth OAuth2 → General Settings
-2. Add to CORS Allowed Origins:
+2. Add the frontend origin, including scheme and port, to CORS Allowed Origins:
    ```
    http://localhost:5175
    ```
+   Leave the list empty to deny cross-origin requests. A line that is only `*` is ignored and is never sent with credentials. `https://*.example.com` matches one DNS label, not every subdomain depth.
 3. Save changes
 
 ## Verifying Cookie Configuration

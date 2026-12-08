@@ -517,7 +517,7 @@ class WP_REST_Auth_OAuth2_Admin_Settings extends BaseAdminSettings {
 				<h3>⚙️ Configuration</h3>
 				<p><strong>OAuth2 Clients:</strong> Applications that can request authorization from your WordPress site.</p>
 				<p><strong>Redirect URIs:</strong> Allowed URLs where users will be redirected after authorization.</p>
-				<p><strong>CORS Origins:</strong> Domains allowed to make cross-origin requests to your API.</p>
+				<p><strong>CORS Origins:</strong> One origin per line. Leave the list empty to deny cross-origin requests; same-origin requests still work. A line that is only <code>*</code> is ignored and is never combined with credentials. A <code>*</code> matches one DNS label, so <code>https://*.example.com</code> matches <code>https://app.example.com</code> and does not match <code>https://a.b.example.com</code>. The scheme and port must match exactly.</p>
 			</div>
 
 			<div class="help-section">
@@ -527,7 +527,7 @@ class WP_REST_Auth_OAuth2_Admin_Settings extends BaseAdminSettings {
 					<li><strong>OAuth2 Redirect URI Mismatch:</strong> Ensure redirect URIs match exactly (including protocol and port)</li>
 					<li><strong>Invalid Client:</strong> Check that client ID and secret are correct</li>
 					<li><strong>Scope Errors:</strong> User may not have required capabilities for requested scopes</li>
-					<li><strong>CORS Errors:</strong> Add your frontend domain to the CORS allowed origins</li>
+					<li><strong>CORS Errors:</strong> Add your frontend origin, including the scheme and port, to CORS allowed origins. An empty list denies cross-origin requests. <code>*</code> does not allow every site.</li>
 					<li><strong>Token Expired:</strong> Implement proper token refresh logic in your application</li>
 				</ul>
 

@@ -4,20 +4,20 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "ce19b78907e8378676f71eedd9fea705",
+    "content-hash": "00e3b3ae8658b2dde73f374958de7c8f",
     "packages": [
         {
             "name": "wp-rest-auth/auth-toolkit",
-            "version": "v1.1.0",
+            "version": "dev-cursor/cors-cookie-hardening-1548",
             "source": {
                 "type": "git",
                 "url": "https://github.com/juanma-wp/wp-rest-auth-toolkit.git",
-                "reference": "539b6c7685a2756a3de5eaf19d933013222213a8"
+                "reference": "c1c43c64a0f0ebca18c630730fc740ca9ebf4d4a"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/juanma-wp/wp-rest-auth-toolkit/zipball/539b6c7685a2756a3de5eaf19d933013222213a8",
-                "reference": "539b6c7685a2756a3de5eaf19d933013222213a8",
+                "url": "https://api.github.com/repos/juanma-wp/wp-rest-auth-toolkit/zipball/c1c43c64a0f0ebca18c630730fc740ca9ebf4d4a",
+                "reference": "c1c43c64a0f0ebca18c630730fc740ca9ebf4d4a",
                 "shasum": ""
             },
             "require": {
@@ -75,10 +75,10 @@
                 "wordpress"
             ],
             "support": {
-                "source": "https://github.com/juanma-wp/wp-rest-auth-toolkit/tree/v1.1.0",
+                "source": "https://github.com/juanma-wp/wp-rest-auth-toolkit/tree/cursor/cors-cookie-hardening-1548",
                 "issues": "https://github.com/juanma-wp/wp-rest-auth-toolkit/issues"
             },
-            "time": "2026-12-08T12:26:25+00:00"
+            "time": "2026-12-08T15:42:43+00:00"
         }
     ],
     "packages-dev": [
@@ -2390,9 +2390,18 @@
             "time": "2025-08-10T04:54:36+00:00"
         }
     ],
-    "aliases": [],
+    "aliases": [
+        {
+            "package": "wp-rest-auth/auth-toolkit",
+            "version": "dev-cursor/cors-cookie-hardening-1548",
+            "alias": "1.3.0",
+            "alias_normalized": "1.3.0.0"
+        }
+    ],
     "minimum-stability": "stable",
-    "stability-flags": [],
+    "stability-flags": {
+        "wp-rest-auth/auth-toolkit": 20
+    },
     "prefer-stable": false,
     "prefer-lowest": false,
     "platform": {

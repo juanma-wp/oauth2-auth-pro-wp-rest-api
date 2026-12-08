@@ -153,6 +153,7 @@ Go to **Settings → OAuth2 Auth Pro** to configure:
 - Token expiration times
 - OAuth2 clients and redirect URIs
 - Scopes and permissions
+- CORS allowed origins (empty denies cross-origin requests; `*` is ignored; `https://*.example.com` matches one label)
 - Debug logging
 
 ## 💡 Use Cases
