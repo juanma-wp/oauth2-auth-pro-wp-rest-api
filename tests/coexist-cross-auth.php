@@ -49,9 +49,22 @@ $oauth_token = ( new Auth_OAuth2() )->issue_access_token( (int) $user_id, 'coexi
 function coexist_users_me( $token ) {
 	wp_set_current_user( 0 );
 	$_SERVER['HTTP_AUTHORIZATION'] = 'Bearer ' . $token;
-	$response                      = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/users/me' ) );
-	$status                        = $response instanceof WP_REST_Response ? (int) $response->get_status() : 0;
-	$data                          = $response instanceof WP_REST_Response ? $response->get_data() : array();
+
+	// rest_do_request() only dispatches the route. A real HTTP request runs
+	// WP_REST_Server::check_authentication() first, which is this filter.
+	$auth = apply_filters( 'rest_authentication_errors', null );
+	if ( is_wp_error( $auth ) ) {
+		$data   = $auth->get_error_data();
+		$status = is_array( $data ) && isset( $data['status'] ) ? (int) $data['status'] : 401;
+		return array(
+			$status,
+			array( 'code' => $auth->get_error_code() ),
+		);
+	}
+
+	$response = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/users/me' ) );
+	$status   = $response instanceof WP_REST_Response ? (int) $response->get_status() : 0;
+	$data     = $response instanceof WP_REST_Response ? $response->get_data() : array();
 	return array( $status, is_array( $data ) ? $data : array() );
 }
 
