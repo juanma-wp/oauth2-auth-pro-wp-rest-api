@@ -20,7 +20,7 @@
   ],
   "require": {
     "php": ">=7.4",
-    "wp-rest-auth/auth-toolkit": "dev-cursor/bearer-passthrough-27a6 as 1.1.0"
+    "wp-rest-auth/auth-toolkit": "^1.1.0"
   },
   "repositories": [
     {
@@ -75,7 +75,6 @@
     }
   },
   "extra": {
-    "auth-toolkit-constraint": "Temporary branch alias until v1.1.0 is tagged. Then require ^1.1.0 and refresh this lock.",
     "strauss": {
       "target_directory": "vendor-prefixed",
       "namespace_prefix": "OAuth2AuthPro\\Vendor\\",
