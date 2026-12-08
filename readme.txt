@@ -2,7 +2,7 @@
 Contributors: juanmaguitar
 Tags: oauth2, authentication, rest-api, pkce, security
 Requires at least: 6.2
-Tested up to: 7.1
+Tested up to: 7.2
 Stable tag: 1.0.0
 Requires PHP: 7.4
 License: GPLv2 or later

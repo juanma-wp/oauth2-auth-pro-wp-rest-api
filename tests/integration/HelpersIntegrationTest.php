@@ -91,12 +91,25 @@ class HelpersIntegrationTest extends WP_UnitTestCase
         $this->assertFalse(wp_auth_oauth2_is_valid_origin('http://example.com')); // http vs https
         $this->assertFalse(wp_auth_oauth2_is_valid_origin(''));
 
-        // Test wildcard (allow all)
+        // A bare "*" does not allow every origin and is not combined with credentials.
+        // The toolkit reports that with _doing_it_wrong().
+        $this->setExpectedIncorrectUsage(
+            'OAuth2AuthPro\\Vendor\\WPRestAuth\\AuthToolkit\\Http\\Cors::noteBareWildcard'
+        );
         $settings['general']['cors_allowed_origins'] = '*';
         update_option('wp_rest_auth_oauth2_general_settings', $settings['general']);
 
-        $this->assertTrue(wp_auth_oauth2_is_valid_origin('https://anything.com'));
-        $this->assertTrue(wp_auth_oauth2_is_valid_origin('http://localhost:8080'));
+        $this->assertFalse(wp_auth_oauth2_is_valid_origin('https://anything.com'));
+        $this->assertFalse(wp_auth_oauth2_is_valid_origin('http://localhost:8080'));
+
+        // One DNS label. Scheme and port must match. Suffix tricks do not.
+        $settings['general']['cors_allowed_origins'] = 'https://*.example.com';
+        update_option('wp_rest_auth_oauth2_general_settings', $settings['general']);
+
+        $this->assertTrue(wp_auth_oauth2_is_valid_origin('https://app.example.com'));
+        $this->assertFalse(wp_auth_oauth2_is_valid_origin('https://a.b.example.com'));
+        $this->assertFalse(wp_auth_oauth2_is_valid_origin('https://evilexample.com'));
+        $this->assertFalse(wp_auth_oauth2_is_valid_origin('https://example.com.evil.net'));
 
         // Clean up
         delete_option('wp_rest_auth_oauth2_general_settings');

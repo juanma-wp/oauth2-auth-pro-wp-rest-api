@@ -1,6 +1,6 @@
 # OAuth2 Auth Pro - WP REST API
 
-<!-- version-badges: requires=6.2 tested=7.1 php=7.4 -->
+<!-- version-badges: requires=6.2 tested=7.2 php=7.4 -->
 [![WordPress](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjuanma-wp%2Foauth2-auth-pro-wp-rest-api%2Fbadges%2Fwordpress-minimum.json)](https://github.com/juanma-wp/oauth2-auth-pro-wp-rest-api/actions/workflows/integration-tests.yml)
 [![tested up to](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjuanma-wp%2Foauth2-auth-pro-wp-rest-api%2Fbadges%2Fwordpress-tested.json)](https://github.com/juanma-wp/oauth2-auth-pro-wp-rest-api/actions/workflows/integration-tests.yml)
 [![PHP](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjuanma-wp%2Foauth2-auth-pro-wp-rest-api%2Fbadges%2Fphp.json)](https://github.com/juanma-wp/oauth2-auth-pro-wp-rest-api/actions/workflows/unit-tests.yml)
@@ -153,6 +153,7 @@ Go to **Settings → OAuth2 Auth Pro** to configure:
 - Token expiration times
 - OAuth2 clients and redirect URIs
 - Scopes and permissions
+- CORS allowed origins (empty denies cross-origin requests; `*` is ignored; `https://*.example.com` matches one label)
 - Debug logging
 
 ## 💡 Use Cases
@@ -269,7 +270,7 @@ Check out our companion plugin: **JWT Auth Pro - Secure Refresh Tokens**
 
 ## 📝 Requirements
 
-- WordPress 6.2+ (tested up to 7.1)
+- WordPress 6.2+ (tested up to 7.2)
 - PHP 7.4+
 - HTTPS (recommended for production)
 

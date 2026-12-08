@@ -950,6 +950,12 @@ class Auth_OAuth2 {
 	 * @return void
 	 */
 	public function add_cors_support(): void {
+		// rest_api_init has started. Priority 99 still runs in this request
+		// and removes core's reflect-any-origin callback before the response.
+		\OAuth2AuthPro\Vendor\WPRestAuth\AuthToolkit\Http\Cors::enableForWordPress(
+			wp_auth_oauth2_get_cors_allowlist()
+		);
+
 		add_filter(
 			'rest_pre_serve_request',
 			function ( $served, $result, $request, $server ) {

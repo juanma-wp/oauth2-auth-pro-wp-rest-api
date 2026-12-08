@@ -98,47 +98,56 @@ function wp_auth_oauth2_delete_cookie( string $name, string $path = '/' ): bool 
 }
 
 /**
- * Check if origin is allowed for CORS
+ * CORS allowlist from settings, after the wp_auth_oauth2_cors_origins filter.
+ *
+ * An empty setting stays an empty list and does not run the filter, matching
+ * the previous early return. The toolkit denies cross-origin requests for an
+ * empty list. A bare "*" is ignored and is never combined with credentials.
+ * A "*" matches one DNS label (https://*.example.com), and the scheme and
+ * port must match exactly.
+ *
+ * @return array<int, string>
+ */
+function wp_auth_oauth2_get_cors_allowlist(): array {
+	$general_settings = WP_REST_Auth_OAuth2_Admin_Settings::get_general_settings();
+	$allowed_origins  = $general_settings['cors_allowed_origins'] ?? '';
+
+	if ( ! is_string( $allowed_origins ) || '' === $allowed_origins ) {
+		return array();
+	}
+
+	$allowed_list = array_map( 'trim', explode( "\n", $allowed_origins ) );
+
+	return apply_filters( 'wp_auth_oauth2_cors_origins', $allowed_list );
+}
+
+/**
+ * Check if origin is allowed for CORS.
+ *
+ * Delegates to the toolkit so wildcards, case, and a bare "*" follow the
+ * same rules as the headers this plugin sends.
  *
  * @param string $origin Origin to check.
  * @return bool True if allowed.
  */
 function wp_auth_oauth2_is_valid_origin( string $origin ): bool {
-	$general_settings = WP_REST_Auth_OAuth2_Admin_Settings::get_general_settings();
-	$allowed_origins  = $general_settings['cors_allowed_origins'] ?? '';
-
-	if ( empty( $allowed_origins ) ) {
+	if ( '' === $origin ) {
 		return false;
 	}
 
-	$allowed_list = array_map( 'trim', explode( "\n", $allowed_origins ) );
-	$allowed_list = apply_filters( 'wp_auth_oauth2_cors_origins', $allowed_list );
-
-	return in_array( '*', $allowed_list, true ) || in_array( $origin, $allowed_list, true );
+	return Cors::originIsAllowed( $origin, wp_auth_oauth2_get_cors_allowlist() );
 }
 
 /**
- * Add CORS headers if needed
+ * Add CORS headers if needed.
+ *
+ * The toolkit removes WordPress core's rest_send_cors_headers callback and
+ * emits credentialed headers only for an allowlisted origin.
  *
  * @return void
  */
 function wp_auth_oauth2_maybe_add_cors_headers(): void {
-	// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotValidated, WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-	$origin = $_SERVER['HTTP_ORIGIN'] ?? '';
-
-	if ( $origin && wp_auth_oauth2_is_valid_origin( $origin ) ) {
-		header( 'Access-Control-Allow-Origin: ' . $origin );
-		header( 'Access-Control-Allow-Credentials: true' );
-		header( 'Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS, PATCH' );
-		header( 'Access-Control-Allow-Headers: Authorization, Content-Type, X-Requested-With, X-WP-Nonce' );
-		header( 'Access-Control-Max-Age: 86400' );
-
-		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotValidated
-		if ( isset( $_SERVER['REQUEST_METHOD'] ) && 'OPTIONS' === $_SERVER['REQUEST_METHOD'] ) {
-			http_response_code( 200 );
-			exit;
-		}
-	}
+	Cors::handleRequest( wp_auth_oauth2_get_cors_allowlist() );
 }
 
 /**
