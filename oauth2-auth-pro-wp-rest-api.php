@@ -6,8 +6,7 @@
  * Version: 1.0.0
  * Author: Juan Manuel Garrido
  * Author URI: https://github.com/juanma-wp
- * Requires at least: 5.6
- * Tested up to: 7.1
+ * Requires at least: 6.2
  * Requires PHP: 7.4
  * License: GPL v2 or later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -70,13 +69,14 @@ class WP_REST_Auth_OAuth2 {
 	/**
 	 * Initialize plugin
 	 *
-	 * Loads dependencies, sets up constants, and registers hooks.
+	 * Defines the OAuth secret, loads dependencies, and registers hooks.
 	 *
 	 * @return void
 	 */
 	public function init() {
-		$this->load_dependencies();
+		// The refresh-token manager reads WP_OAUTH2_SECRET in its constructor.
 		$this->setup_constants();
+		$this->load_dependencies();
 		$this->init_hooks();
 	}
 

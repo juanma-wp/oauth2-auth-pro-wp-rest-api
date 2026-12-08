@@ -1,7 +1,7 @@
 === OAuth2 Auth Pro ===
 Contributors: juanmaguitar
 Tags: oauth2, authentication, rest-api, pkce, security
-Requires at least: 5.6
+Requires at least: 6.2
 Tested up to: 7.1
 Stable tag: 1.0.0
 Requires PHP: 7.4
