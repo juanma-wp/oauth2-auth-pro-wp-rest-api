@@ -1,0 +1,100 @@
+name: Package
+
+on:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Distributable zip
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.1'
+          extensions: zip
+          tools: composer:v2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Node dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Build the release zip
+        run: sh bin/build-plugin.sh
+
+      - name: Assert the zip contents
+        run: php bin/assert-dist-zip.php --zip build/oauth2-auth-pro-wp-rest-api.zip --lock composer.lock --prefix 'OAuth2AuthPro\Vendor\'
+
+      - name: Install that zip, not the repository checkout
+        run: |
+          unzip -q build/oauth2-auth-pro-wp-rest-api.zip -d build/unpacked
+          python3 -c '
+          import json
+          from pathlib import Path
+          secret = "development-secret-key-for-testing-only-never-use-in-production-this-should-be-much-longer"
+          shared = {
+              "WP_DEBUG": True,
+              "WP_DEBUG_LOG": True,
+              "WP_DEBUG_DISPLAY": False,
+              "WP_OAUTH2_SECRET": secret,
+              "WP_OAUTH2_ACCESS_TTL": 3600,
+              "WP_OAUTH2_REFRESH_TTL": 86400,
+          }
+          Path(".wp-env.override.json").write_text(json.dumps({
+              "plugins": ["./build/unpacked/oauth2-auth-pro-wp-rest-api"],
+              "config": shared,
+              "env": {"tests": {"config": shared}},
+          }, indent=2) + "\n")
+          '
+
+      - name: Start wp-env
+        run: npm run env:start
+
+      - name: Activate the installed zip and request a token
+        run: |
+          npx wp-env run tests-cli wp plugin activate oauth2-auth-pro-wp-rest-api
+          npx wp-env run tests-cli wp eval '
+            $class = "OAuth2AuthPro\\Vendor\\WPRestAuth\\AuthToolkit\\Token\\RefreshTokenManager";
+            if ( ! class_exists( $class ) ) {
+              fwrite( STDERR, "Prefixed toolkit was not loaded from the zip.\n" );
+              exit( 1 );
+            }
+            $file = ( new ReflectionClass( $class ) )->getFileName();
+            echo "class=" . $file . PHP_EOL;
+            if ( false === strpos( $file, "vendor-prefixed" ) ) {
+              fwrite( STDERR, "Token manager did not come from vendor-prefixed.\n" );
+              exit( 1 );
+            }
+            if ( class_exists( "WPRestAuth\\AuthToolkit\\Token\\RefreshTokenManager" ) ) {
+              fwrite( STDERR, "Unprefixed toolkit class was loaded.\n" );
+              exit( 1 );
+            }
+            $response = rest_do_request( new WP_REST_Request( "POST", "/oauth2/v1/token" ) );
+            if ( is_wp_error( $response ) ) {
+              fwrite( STDERR, $response->get_error_message() . PHP_EOL );
+              exit( 1 );
+            }
+            $status = $response->get_status();
+            echo "status=" . $status . PHP_EOL;
+            if ( 400 !== $status ) {
+              exit( 1 );
+            }
+          '
+
+      - name: Stop wp-env
+        if: always()
+        run: npm run env:stop

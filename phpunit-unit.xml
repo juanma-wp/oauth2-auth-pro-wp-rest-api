@@ -12,6 +12,8 @@
         <testsuite name="unit">
             <file>./tests/unit/BasicHelpersTest.php</file>
             <file>./tests/unit/RefreshTokenManagerCtorTest.php</file>
+            <file>./tests/unit/PrefixedToolkitGuardTest.php</file>
+            <file>./tests/unit/NoUnprefixedToolkitTest.php</file>
         </testsuite>
     </testsuites>
 </phpunit>

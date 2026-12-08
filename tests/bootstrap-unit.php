@@ -13,8 +13,17 @@
  * @package WP_REST_Auth_OAuth2
  */
 
-// Load Composer autoloader.
-require_once dirname( __DIR__ ) . '/vendor/autoload.php';
+// Prefer the Strauss build so tests exercise the prefixed toolkit.
+$oauth2_autoload_candidates = array(
+	dirname( __DIR__ ) . '/vendor-prefixed/autoload.php',
+	dirname( __DIR__ ) . '/vendor/autoload.php',
+);
+foreach ( $oauth2_autoload_candidates as $oauth2_autoload ) {
+	if ( is_readable( $oauth2_autoload ) ) {
+		require_once $oauth2_autoload;
+		break;
+	}
+}
 
 // Define minimal constants needed for helpers.php.
 if ( ! defined( 'ABSPATH' ) ) {

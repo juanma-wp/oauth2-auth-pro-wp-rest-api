@@ -1,9 +1,15 @@
 # Dependencies
 /node_modules/
 /vendor/
+/vendor-prefixed/
+/bin/strauss.phar
 
 # wp-env
 /.wp-env/
+.wp-env.override.json
+
+# Release zip
+/build/
 
 # Test coverage
 /tests/coverage/

@@ -6,7 +6,7 @@
  */
 
 use PHPUnit\Framework\TestCase;
-use WPRestAuth\AuthToolkit\Token\RefreshTokenManager;
+use OAuth2AuthPro\Vendor\WPRestAuth\AuthToolkit\Token\RefreshTokenManager;
 
 /**
  * Locks the toolkit constructor contract used by Auth_OAuth2.
