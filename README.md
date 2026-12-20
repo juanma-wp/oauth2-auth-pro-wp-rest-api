@@ -123,7 +123,7 @@ const posts = await fetch('/wp-json/wp/v2/posts', {
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | `GET` | `/wp-json/oauth2/v1/authorize` | Authorization endpoint (user consent) |
-| `POST` | `/wp-json/oauth2/v1/token` | Token endpoint (exchange code/refresh) |
+| `POST` | `/wp-json/oauth2/v1/token` | Token endpoint (`authorization_code` and `refresh_token` grants) |
 | `POST` | `/wp-json/oauth2/v1/revoke` | Token revocation endpoint |
 | `GET` | `/wp-json/oauth2/v1/userinfo` | Get user information with token |
 | `GET` | `/wp-json/oauth2/v1/scopes` | List available scopes |
@@ -131,7 +131,7 @@ const posts = await fetch('/wp-json/wp/v2/posts', {
 ## 🔒 Security
 
 - **OAuth 2.0 Authorization Code Flow** - Industry standard authorization
-- **PKCE Support** - Protection against authorization code interception (RFC 7636)
+- **PKCE Support** - OAuth 2.1 requires `code_challenge_method=S256`; `plain` is rejected
 - **Scope-Based Access Control** - Granular permissions per endpoint
 - **Refresh Token Rotation** - Tokens automatically rotate on use
 - **Secure Token Storage** - Hashed tokens in database
@@ -172,7 +172,7 @@ Perfect for:
 3. **Authorization Code** → User redirected back with code
 4. **Token Exchange** → Exchange code for access + refresh tokens
 5. **API Calls** → Use access token in Authorization header
-6. **Token Refresh** → Use refresh token to get new access token
+6. **Token Refresh** → Browser SPAs can keep using `POST /wp-json/oauth2/v1/refresh` with the HttpOnly cookie. MCP, CLI, and mobile clients send `grant_type=refresh_token` to `POST /wp-json/oauth2/v1/token` and receive a rotated refresh token in the JSON body.
 7. **Token Revocation** → Revoke tokens when done
 
 ## 🛠️ Scopes
@@ -191,10 +191,15 @@ Available scopes for granular access control:
 | `edit_theme` | Modify theme settings | `edit_theme_options` |
 | `manage_plugins` | Manage plugins | `activate_plugins` |
 | `manage_options` | Site settings access | `manage_options` |
+| `mcp` | Connect MCP clients and agent workflows | `read` |
+| `abilities:read` | List and inspect WordPress Abilities | `read` |
+| `abilities:execute` | Execute WordPress Abilities | `read` |
+
+Unmapped REST routes fail closed for OAuth access tokens. Map a custom namespace with the `wp_auth_oauth2_required_scopes` filter. `/mcp/*` requires `mcp`. `/wp-abilities/v1/*` requires `abilities:read` for metadata and `abilities:execute` for `/run` and write methods.
 
 ## 🔐 PKCE Support (For Mobile & SPA Apps)
 
-PKCE (Proof Key for Code Exchange) adds security for public clients that cannot securely store a client secret.
+PKCE (Proof Key for Code Exchange) adds security for public clients that cannot securely store a client secret. OAuth 2.1 requires `S256`. Requests that send `code_challenge_method=plain` receive `invalid_request`.
 
 ### JavaScript Example
 ```javascript

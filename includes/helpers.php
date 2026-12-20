@@ -41,6 +41,38 @@ function wp_auth_oauth2_hash_token( string $token, string $secret ): string {
 }
 
 /**
+ * Secret used for HMAC hashing of tokens and transient keys.
+ *
+ * @return string HMAC secret.
+ */
+function wp_auth_oauth2_get_hmac_secret(): string {
+	if ( defined( 'WP_OAUTH2_SECRET' ) && is_string( WP_OAUTH2_SECRET ) && '' !== WP_OAUTH2_SECRET ) {
+		return WP_OAUTH2_SECRET;
+	}
+
+	return '';
+}
+
+/**
+ * Build an HMAC-SHA256 transient key for an authorization code or access token.
+ *
+ * The raw secret value is never stored in the key. HMAC-SHA256 hex digests are
+ * 64 characters, which stays within the WordPress transient key length limit.
+ *
+ * @param string $prefix Transient key prefix, such as oauth2_code_ or oauth2_token_.
+ * @param string $value  Raw authorization code or access token.
+ * @return string Transient key.
+ */
+function wp_auth_oauth2_transient_key( string $prefix, string $value ): string {
+	$secret = wp_auth_oauth2_get_hmac_secret();
+	if ( '' === $secret ) {
+		$secret = 'wp-oauth2-unconfigured-hmac-secret';
+	}
+
+	return $prefix . Hasher::make( $value, $secret );
+}
+
+/**
  * Get client IP address
  */
 function wp_auth_oauth2_get_ip_address(): string {
@@ -139,10 +171,56 @@ function wp_auth_oauth2_is_valid_origin( string $origin ): bool {
 }
 
 /**
+ * Normalize a REST route for prefix comparisons.
+ *
+ * @param string $route REST route.
+ * @return string Normalized route beginning with a slash.
+ */
+function wp_auth_oauth2_normalize_rest_route( string $route ): string {
+	$route = '/' . ltrim( $route, '/' );
+	if ( '/' !== $route ) {
+		$route = rtrim( $route, '/' );
+	}
+
+	return '' === $route ? '/' : $route;
+}
+
+/**
+ * Whether a REST route should use this plugin's strict OAuth CORS policy.
+ *
+ * Strict allowlist CORS applies to /oauth2/v1/* only. MCP, Abilities, and
+ * discovery routes keep WordPress core CORS so browser-based agent clients
+ * are not blocked by the OAuth origin allowlist. Site owners can override
+ * the decision with wp_auth_oauth2_strict_cors_request.
+ *
+ * @param WP_REST_Request|null $request REST request.
+ * @param string               $route   Optional route when no request object exists.
+ * @return bool True when strict OAuth CORS should be applied.
+ */
+function wp_auth_oauth2_request_uses_strict_cors( $request = null, string $route = '' ): bool {
+	if ( is_object( $request ) && method_exists( $request, 'get_route' ) ) {
+		$route = (string) $request->get_route();
+	}
+
+	$route  = wp_auth_oauth2_normalize_rest_route( $route );
+	$strict = ( '/oauth2/v1' === $route || 0 === strpos( $route, '/oauth2/v1/' ) );
+
+	/**
+	 * Filters whether the current REST request uses strict OAuth CORS.
+	 *
+	 * @param bool                  $strict  Whether strict CORS applies.
+	 * @param string                $route   Normalized REST route.
+	 * @param object|null           $request REST request, if available.
+	 */
+	return (bool) apply_filters( 'wp_auth_oauth2_strict_cors_request', $strict, $route, $request );
+}
+
+/**
  * Add CORS headers if needed.
  *
- * The toolkit removes WordPress core's rest_send_cors_headers callback and
- * emits credentialed headers only for an allowlisted origin.
+ * Callers must invoke this only for routes that opted into strict OAuth CORS.
+ * The toolkit then removes WordPress core's rest_send_cors_headers callback
+ * for that request and emits credentialed headers only for an allowlisted origin.
  *
  * @return void
  */
@@ -309,6 +387,9 @@ function wp_auth_oauth2_get_available_scopes(): array {
 		'manage_categories' => 'Create and manage categories and tags',
 		'manage_plugins'    => 'Install and manage plugins (admin only)',
 		'manage_options'    => 'Modify site settings and options (admin only)',
+		'mcp'               => 'Connect MCP clients and agent workflows to this site',
+		'abilities:read'    => 'List and inspect WordPress Abilities',
+		'abilities:execute' => 'Execute WordPress Abilities',
 	);
 
 	return apply_filters( 'wp_auth_oauth2_available_scopes', $scopes );
@@ -334,6 +415,9 @@ function wp_auth_oauth2_user_can_access_scope( WP_User $user, string $scope ): b
 		'manage_categories' => 'manage_categories',
 		'manage_plugins'    => 'activate_plugins',
 		'manage_options'    => 'manage_options',
+		'mcp'               => 'read',
+		'abilities:read'    => 'read',
+		'abilities:execute' => 'read',
 	);
 
 	$capability = $scope_capabilities[ $scope ] ?? false;
@@ -418,21 +502,27 @@ function wp_auth_oauth2_create_error_response( string $error, ?string $descripti
 /**
  * Validate PKCE code challenge method
  *
+ * OAuth 2.1 requires S256. The plain method is rejected.
+ *
  * @param string $method Challenge method to validate.
  * @return bool True if valid.
  */
 function wp_auth_oauth2_validate_code_challenge_method( string $method ): bool {
-	return Pkce::validateMethod( $method );
+	return 'S256' === $method;
 }
 
 /**
  * Generate PKCE code challenge from verifier
  *
  * @param string $code_verifier The code verifier (43-128 characters).
- * @param string $method        The challenge method ('S256' or 'plain').
+ * @param string $method        The challenge method. Only S256 is accepted.
  * @return string|false The code challenge, or false on error.
  */
 function wp_auth_oauth2_generate_code_challenge( string $code_verifier, string $method = 'S256' ) {
+	if ( ! wp_auth_oauth2_validate_code_challenge_method( $method ) ) {
+		return false;
+	}
+
 	try {
 		return Pkce::generateChallenge( $code_verifier, $method );
 	} catch ( \InvalidArgumentException $e ) {
@@ -456,10 +546,14 @@ function wp_auth_oauth2_validate_code_verifier( string $code_verifier ): bool {
  *
  * @param string $code_verifier  The code verifier provided by client.
  * @param string $code_challenge The stored code challenge.
- * @param string $method         The challenge method used ('S256' or 'plain').
+ * @param string $method         The challenge method used. Only S256 is accepted.
  * @return bool True if verification succeeds.
  */
 function wp_auth_oauth2_verify_code_challenge( string $code_verifier, string $code_challenge, string $method = 'S256' ): bool {
+	if ( ! wp_auth_oauth2_validate_code_challenge_method( $method ) ) {
+		return false;
+	}
+
 	return Pkce::verify( $code_verifier, $code_challenge, $method );
 }
 

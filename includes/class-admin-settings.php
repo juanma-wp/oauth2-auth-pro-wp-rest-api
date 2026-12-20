@@ -517,7 +517,7 @@ class WP_REST_Auth_OAuth2_Admin_Settings extends BaseAdminSettings {
 				<h3>⚙️ Configuration</h3>
 				<p><strong>OAuth2 Clients:</strong> Applications that can request authorization from your WordPress site.</p>
 				<p><strong>Redirect URIs:</strong> Allowed URLs where users will be redirected after authorization.</p>
-				<p><strong>CORS Origins:</strong> One origin per line. Leave the list empty to deny cross-origin requests; same-origin requests still work. A line that is only <code>*</code> is ignored and is never combined with credentials. A <code>*</code> matches one DNS label, so <code>https://*.example.com</code> matches <code>https://app.example.com</code> and does not match <code>https://a.b.example.com</code>. The scheme and port must match exactly.</p>
+				<p><strong>CORS Origins:</strong> One origin per line. These origins apply to <code>/oauth2/v1/*</code> with credentialed allowlist headers. Leave the list empty to deny cross-origin OAuth requests; same-origin requests still work. MCP, Abilities, and discovery routes keep WordPress core CORS so browser-based agent clients are not blocked by the OAuth allowlist. A line that is only <code>*</code> is ignored and is never combined with credentials. A <code>*</code> matches one DNS label, so <code>https://*.example.com</code> matches <code>https://app.example.com</code> and does not match <code>https://a.b.example.com</code>. The scheme and port must match exactly.</p>
 			</div>
 
 			<div class="help-section">

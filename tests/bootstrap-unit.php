@@ -30,6 +30,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 	define( 'ABSPATH', '/tmp/' );
 }
 
+if ( ! defined( 'WP_OAUTH2_SECRET' ) ) {
+	define( 'WP_OAUTH2_SECRET', 'test-oauth2-secret-key-for-testing-only' );
+}
+
 // Mock only essential WordPress functions needed by helpers.php.
 if ( ! function_exists( 'wp_json_encode' ) ) {
 	/**

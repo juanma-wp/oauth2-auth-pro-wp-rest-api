@@ -42,7 +42,7 @@ The plugin implements the **OAuth 2.0 Authorization Code Flow** (RFC 6749), whic
 
 ## PKCE (Proof Key for Code Exchange)
 
-PKCE (RFC 7636) adds an additional layer of security specifically designed for **public clients** (SPAs, mobile apps, CLI tools) that cannot securely store a client secret.
+PKCE (RFC 7636) adds an additional layer of security specifically designed for **public clients** (SPAs, mobile apps, CLI tools) that cannot securely store a client secret. OAuth 2.1 requires the `S256` challenge method. Authorization and token verification reject `plain` with `invalid_request`.
 
 ### The Problem Without PKCE
 
@@ -100,6 +100,10 @@ if (!wp_auth_oauth2_verify_code_challenge($code_verifier, $code_challenge, 'S256
 ## Refresh Token Security
 
 Refresh tokens are long-lived credentials (30 days by default) that allow clients to obtain new access tokens without requiring the user to re-authenticate. **Protecting refresh tokens is critical** since they're the most sensitive credential in OAuth2.
+
+### Standard refresh_token grant
+
+Non-browser clients can send `grant_type=refresh_token` to `/wp-json/oauth2/v1/token` with `refresh_token`, `client_id`, and an optional `client_secret` for confidential clients. The authorization server rotates the refresh token and returns standard OAuth 2.1 JSON: `access_token`, `token_type`, `expires_in`, `refresh_token`, and `scope`. Browser SPAs can continue using the HttpOnly cookie endpoint at `/wp-json/oauth2/v1/refresh`.
 
 ### Storage Method: HttpOnly Cookies
 
@@ -184,6 +188,11 @@ The plugin implements **fine-grained permission control** through OAuth2 scopes,
 | `manage_categories` | Manage categories and tags | `manage_categories` |
 | `moderate_comments` | Moderate comments | `moderate_comments` |
 | `edit_theme` | Modify theme settings | `edit_theme_options` |
+| `mcp` | MCP and agent workflows | `read` |
+| `abilities:read` | List and inspect Abilities | `read` |
+| `abilities:execute` | Execute Abilities | `read` |
+
+Unmapped REST routes fail closed. Use `wp_auth_oauth2_required_scopes` to map a custom namespace.
 
 ### How It Works
 
@@ -218,7 +227,7 @@ The plugin implements **fine-grained permission control** through OAuth2 scopes,
 
 ### Access Tokens
 
-- **Storage**: WordPress transients (option table or object cache)
+- **Storage**: WordPress transients keyed with HMAC-SHA256 (`Token\Hasher`), never the raw token or an MD5 digest
 - **Lifetime**: 1 hour (configurable via `WP_OAUTH2_ACCESS_TTL`)
 - **Format**: Cryptographically random 48-byte strings
 - **Revocation**: Can be manually revoked via `/oauth2/v1/revoke` endpoint
@@ -337,6 +346,7 @@ Cookies are configured with:
 This plugin follows:
 
 - **OAuth 2.0 Authorization Framework (RFC 6749)**: [RFC 6749](https://datatracker.ietf.org/doc/html/rfc6749)
+- **OAuth 2.1**: PKCE `S256` only, refresh-token rotation, and fail-closed scope checks for MCP and Abilities routes
 - **OAuth 2.0 PKCE (RFC 7636)**: [RFC 7636](https://datatracker.ietf.org/doc/html/rfc7636)
 - **OAuth 2.0 Token Revocation (RFC 7009)**: [RFC 7009](https://datatracker.ietf.org/doc/html/rfc7009)
 - **OAuth 2.0 Security Best Current Practice**: [IETF Draft](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-security-topics)
