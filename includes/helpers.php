@@ -109,7 +109,9 @@ function wp_auth_oauth2_delete_cookie( string $name, string $path = '/' ): bool 
  * @return array<int, string>
  */
 function wp_auth_oauth2_get_cors_allowlist(): array {
-	$general_settings = WP_REST_Auth_OAuth2_Admin_Settings::get_general_settings();
+	$general_settings = class_exists( 'WP_REST_Auth_OAuth2_Admin_Settings' )
+		? WP_REST_Auth_OAuth2_Admin_Settings::get_general_settings()
+		: array();
 	$allowed_origins  = $general_settings['cors_allowed_origins'] ?? '';
 
 	if ( ! is_string( $allowed_origins ) || '' === $allowed_origins ) {
@@ -353,13 +355,15 @@ function wp_auth_oauth2_user_can_access_scope( WP_User $user, string $scope ): b
  * @return void
  */
 function wp_auth_oauth2_debug_log( string $message, $data = null ): void {
-	if ( defined( 'WP_DEBUG' ) && WP_DEBUG && defined( 'WP_DEBUG_LOG' ) && WP_DEBUG_LOG ) {
-		$log_message = 'OAuth2 Debug: ' . $message;
-		if ( null !== $data ) {
-			$log_message .= ' - ' . wp_json_encode( $data );
-		}
-		error_log( $log_message ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+	if ( ! wp_auth_oauth2_is_debug_logging_enabled() ) {
+		return;
 	}
+
+	$log_message = 'OAuth2 Debug: ' . $message;
+	if ( null !== $data ) {
+		$log_message .= ' - ' . wp_json_encode( wp_auth_oauth2_redact_log_data( $data ) );
+	}
+	error_log( $log_message ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
 }
 
 /**
@@ -416,25 +420,42 @@ function wp_auth_oauth2_create_error_response( string $error, ?string $descripti
 }
 
 /**
- * Validate PKCE code challenge method
+ * Validate PKCE code challenge method.
+ *
+ * Only S256 is accepted. The plain method is rejected per RFC 7636 guidance
+ * and the OAuth 2.0 Security Best Current Practice.
  *
  * @param string $method Challenge method to validate.
  * @return bool True if valid.
  */
 function wp_auth_oauth2_validate_code_challenge_method( string $method ): bool {
-	return Pkce::validateMethod( $method );
+	return 'S256' === $method;
+}
+
+/**
+ * Validate a PKCE S256 code challenge.
+ *
+ * @param string $code_challenge Code challenge from the client.
+ * @return bool True if the challenge looks like an S256 value.
+ */
+function wp_auth_oauth2_validate_code_challenge( string $code_challenge ): bool {
+	return 1 === preg_match( '/^[A-Za-z0-9\-_]{43}$/', $code_challenge );
 }
 
 /**
  * Generate PKCE code challenge from verifier
  *
  * @param string $code_verifier The code verifier (43-128 characters).
- * @param string $method        The challenge method ('S256' or 'plain').
+ * @param string $method        The challenge method. Only S256 is accepted.
  * @return string|false The code challenge, or false on error.
  */
 function wp_auth_oauth2_generate_code_challenge( string $code_verifier, string $method = 'S256' ) {
+	if ( ! wp_auth_oauth2_validate_code_challenge_method( $method ) ) {
+		return false;
+	}
+
 	try {
-		return Pkce::generateChallenge( $code_verifier, $method );
+		return Pkce::generateChallenge( $code_verifier, 'S256' );
 	} catch ( \InvalidArgumentException $e ) {
 		return false;
 	}
@@ -460,7 +481,169 @@ function wp_auth_oauth2_validate_code_verifier( string $code_verifier ): bool {
  * @return bool True if verification succeeds.
  */
 function wp_auth_oauth2_verify_code_challenge( string $code_verifier, string $code_challenge, string $method = 'S256' ): bool {
-	return Pkce::verify( $code_verifier, $code_challenge, $method );
+	if ( ! wp_auth_oauth2_validate_code_challenge_method( $method ) ) {
+		return false;
+	}
+
+	return Pkce::verify( $code_verifier, $code_challenge, 'S256' );
+}
+
+/**
+ * Constant-time string comparison.
+ *
+ * @param string $known   Known value.
+ * @param string $given   User-supplied value.
+ * @return bool True when the strings match.
+ */
+function wp_auth_oauth2_hash_equals( string $known, string $given ): bool {
+	return hash_equals( $known, $given );
+}
+
+/**
+ * Validate the OAuth state parameter.
+ *
+ * @param string $state State value.
+ * @return bool True when state is present and well formed.
+ */
+function wp_auth_oauth2_validate_state( string $state ): bool {
+	$length = strlen( $state );
+	if ( $length < 8 || $length > 512 ) {
+		return false;
+	}
+
+	return 1 === preg_match( '/^[A-Za-z0-9._~+\/=-]+$/', $state );
+}
+
+/**
+ * Whether debug logging is opted in.
+ *
+ * Logging stays off unless the admin setting or WP_OAUTH2_DEBUG is enabled.
+ *
+ * @return bool True when debug logging may write.
+ */
+function wp_auth_oauth2_is_debug_logging_enabled(): bool {
+	if ( defined( 'WP_OAUTH2_DEBUG' ) && WP_OAUTH2_DEBUG ) {
+		return true;
+	}
+
+	if ( class_exists( 'WP_REST_Auth_OAuth2_Admin_Settings' ) ) {
+		$settings = WP_REST_Auth_OAuth2_Admin_Settings::get_general_settings();
+		return ! empty( $settings['enable_debug_logging'] );
+	}
+
+	return false;
+}
+
+/**
+ * Redact secrets from log context.
+ *
+ * @param mixed $data Log context.
+ * @return mixed Redacted context.
+ */
+function wp_auth_oauth2_redact_log_data( $data ) {
+	if ( ! is_array( $data ) ) {
+		return $data;
+	}
+
+	$sensitive = array(
+		'access_token',
+		'refresh_token',
+		'client_secret',
+		'code',
+		'code_verifier',
+		'code_challenge',
+		'authorization',
+		'cookie',
+		'cookies',
+		'password',
+		'secret',
+		'token',
+		'nonce',
+	);
+
+	$redacted = array();
+	foreach ( $data as $key => $value ) {
+		$normalized = strtolower( (string) $key );
+		$is_secret  = false;
+		foreach ( $sensitive as $needle ) {
+			if ( false !== strpos( $normalized, $needle ) ) {
+				$is_secret = true;
+				break;
+			}
+		}
+
+		if ( $is_secret ) {
+			$redacted[ $key ] = '[redacted]';
+			continue;
+		}
+
+		$redacted[ $key ] = is_array( $value ) ? wp_auth_oauth2_redact_log_data( $value ) : $value;
+	}
+
+	return $redacted;
+}
+
+/**
+ * Rate-limit a credential endpoint.
+ *
+ * Uses transients keyed by bucket and client IP. Set WP_OAUTH2_RATE_LIMIT_MAX
+ * to 0 to disable. Defaults: 30 requests per 60 seconds.
+ *
+ * @param string $bucket Endpoint bucket name.
+ * @return true|WP_Error True when allowed, or an error when limited.
+ */
+function wp_auth_oauth2_rate_limit( string $bucket ) {
+	$max    = defined( 'WP_OAUTH2_RATE_LIMIT_MAX' ) ? (int) WP_OAUTH2_RATE_LIMIT_MAX : 30;
+	$window = defined( 'WP_OAUTH2_RATE_LIMIT_WINDOW' ) ? (int) WP_OAUTH2_RATE_LIMIT_WINDOW : 60;
+
+	if ( function_exists( 'apply_filters' ) ) {
+		$max    = (int) apply_filters( 'wp_auth_oauth2_rate_limit_max', $max, $bucket );
+		$window = (int) apply_filters( 'wp_auth_oauth2_rate_limit_window', $window, $bucket );
+	}
+
+	if ( $max <= 0 || $window <= 0 ) {
+		return true;
+	}
+
+	if ( ! function_exists( 'get_transient' ) || ! function_exists( 'set_transient' ) ) {
+		return true;
+	}
+
+	$ip  = function_exists( 'wp_auth_oauth2_get_ip_address' ) ? wp_auth_oauth2_get_ip_address() : '0.0.0.0';
+	$key = 'oauth2_rl_' . md5( $bucket . '|' . $ip );
+	$hit = get_transient( $key );
+
+	if ( ! is_array( $hit ) || empty( $hit['start'] ) || ( time() - (int) $hit['start'] ) >= $window ) {
+		set_transient(
+			$key,
+			array(
+				'count' => 1,
+				'start' => time(),
+			),
+			$window
+		);
+		return true;
+	}
+
+	$count = (int) $hit['count'] + 1;
+	set_transient(
+		$key,
+		array(
+			'count' => $count,
+			'start' => (int) $hit['start'],
+		),
+		$window
+	);
+
+	if ( $count > $max ) {
+		return wp_auth_oauth2_error_response(
+			'temporarily_unavailable',
+			'Too many requests. Try again later.',
+			429
+		);
+	}
+
+	return true;
 }
 
 /**

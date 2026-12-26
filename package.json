@@ -1,6 +1,6 @@
 {
   "name": "oauth2-auth-pro-wp-rest-api",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Secure OAuth2 authentication for headless WordPress, SPAs, and mobile apps",
   "private": true,
   "scripts": {

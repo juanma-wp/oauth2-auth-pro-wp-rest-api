@@ -3,7 +3,7 @@
  * Plugin Name: OAuth2 Auth Pro WP REST API
  * Plugin URI: https://github.com/juanma-wp/wp-rest-auth-oauth2
  * Description: Secure OAuth2 authentication for headless WordPress, SPAs, and mobile apps. No bloat, no upselling.
- * Version: 1.0.0
+ * Version: 1.0.1
  * Author: Juan Manuel Garrido
  * Author URI: https://github.com/juanma-wp
  * Requires at least: 6.2
@@ -33,7 +33,7 @@ if ( ! OAuth2_Prefixed_Toolkit::load( __DIR__ ) ) {
 
 define( 'WP_REST_AUTH_OAUTH2_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'WP_REST_AUTH_OAUTH2_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
-define( 'WP_REST_AUTH_OAUTH2_VERSION', '1.0.0' );
+define( 'WP_REST_AUTH_OAUTH2_VERSION', '1.0.1' );
 
 /**
  * Main plugin class for WP REST Auth OAuth2
@@ -196,8 +196,6 @@ class WP_REST_Auth_OAuth2 {
 			$headers     = getallheaders();
 			$auth_header = $headers['Authorization'] ?? $headers['authorization'] ?? '';
 		}
-
-		error_log( 'OAuth2 Debug: Raw $_SERVER keys: ' . implode( ', ', array_keys( $_SERVER ) ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotValidated, WordPress.PHP.DevelopmentFunctions.error_log_error_log
 
 		return $auth_header;
 	}

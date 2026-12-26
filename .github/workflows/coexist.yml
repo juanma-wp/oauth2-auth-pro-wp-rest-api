@@ -87,6 +87,7 @@ jobs:
           }
           Path(".wp-env.override.json").write_text(json.dumps({
               "plugins": [".", "./jwt-plugin/plugin/juanma-jwt-auth-pro"],
+              "phpVersion": "8.2",
               "config": shared,
               "env": {"tests": {"config": shared}},
           }, indent=2) + "\n")

@@ -215,7 +215,7 @@ Enable debug logging to troubleshoot:
 
 1. Go to WordPress Admin → Settings → WP REST Auth OAuth2 → General Settings
 2. Enable "Debug Logging"
-3. Check `/wp-content/debug.log` for detailed OAuth2 flow information
+3. Check `/wp-content/debug.log` for OAuth2 flow information. Logging stays off until this setting or `WP_OAUTH2_DEBUG` is enabled, and secrets are redacted.
 
 ## Testing with cURL
 

@@ -34,7 +34,7 @@ The plugin implements the **OAuth 2.0 Authorization Code Flow** (RFC 6749), whic
 - **Separation of concerns**: Authorization code is exchanged server-side, not exposed to the browser
 - **Short-lived codes**: Authorization codes expire in 5 minutes (configurable)
 - **One-time use**: Authorization codes are deleted immediately after use
-- **Redirect URI validation**: Prevents code interception attacks
+- **Redirect URI validation**: The client ID and an exact registered redirect URI are checked before any redirect. If either value cannot be trusted, the error is rendered on this site.
 
 **Implementation**: [`includes/class-auth-oauth2.php:799-947`](../includes/class-auth-oauth2.php#L799-L947)
 
@@ -42,7 +42,7 @@ The plugin implements the **OAuth 2.0 Authorization Code Flow** (RFC 6749), whic
 
 ## PKCE (Proof Key for Code Exchange)
 
-PKCE (RFC 7636) adds an additional layer of security specifically designed for **public clients** (SPAs, mobile apps, CLI tools) that cannot securely store a client secret.
+PKCE (RFC 7636) is **required** for every authorization request. Only the `S256` method is accepted. The `plain` method and missing challenges are rejected.
 
 ### The Problem Without PKCE
 
@@ -130,7 +130,7 @@ wp_auth_oauth2_set_cookie(
 
 ### Refresh Token Rotation
 
-Every time a refresh token is used to obtain a new access token, the plugin issues a **new refresh token** and invalidates the old one.
+Every time a refresh token is used to obtain a new access token, the plugin issues a **new refresh token** and invalidates the old one. If a revoked refresh token is presented again, the plugin treats that as reuse and revokes the remaining refresh tokens for that user and client.
 
 **Implementation**: [`includes/class-auth-oauth2.php:1036-1053`](../includes/class-auth-oauth2.php#L1036-L1053)
 
@@ -278,8 +278,8 @@ php -r "echo bin2hex(random_bytes(32)) . PHP_EOL;"
 3. **Restrict redirect URIs** - Only whitelist trusted callback URLs
 4. **Monitor token usage** - Check database for suspicious activity
 5. **Rotate secrets periodically** - Consider rotating `WP_OAUTH2_SECRET` every 90 days
-6. **Implement rate limiting** - Protect token endpoints from brute force attacks
-7. **Enable debug logging temporarily** - Only when troubleshooting, never in production
+6. **Rate limiting is built in** - Authorize, token, refresh, revoke, and logout default to 30 requests per 60 seconds per IP. Override with `WP_OAUTH2_RATE_LIMIT_MAX` and `WP_OAUTH2_RATE_LIMIT_WINDOW`.
+7. **Enable debug logging temporarily** - Logging is off unless the admin setting or `WP_OAUTH2_DEBUG` is enabled. Tokens, cookies, secrets, and authorization codes are redacted.
 
 ### For Client Developers
 
@@ -324,7 +324,7 @@ Cookies are configured with:
 | Threat | Recommended Additional Protection |
 |--------|----------------------------------|
 | **CSRF on state-changing endpoints** | Implement anti-CSRF tokens (planned) |
-| **Rate limiting / brute force** | Use a WAF or rate-limiting plugin |
+| **Rate limiting / brute force** | Built-in transient limiter; a WAF can add another layer |
 | **Session hijacking** | Implement IP/User-Agent binding |
 | **Subdomain cookie theft** | Use separate domains or `SameSite=Strict` |
 | **Physical device access** | Implement user-facing token management UI |
@@ -348,7 +348,7 @@ This plugin follows:
 
 If you discover a security vulnerability, please email the maintainer directly rather than opening a public issue. Responsible disclosure helps protect all users.
 
-**Security Contact**: [Your Email or Security Contact]
+**Security Contact**: Report vulnerabilities privately to the repository owner. Do not open a public issue.
 
 ---
 

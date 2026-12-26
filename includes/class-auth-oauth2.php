@@ -48,6 +48,9 @@ class Auth_OAuth2 {
 		'edit_theme'        => 'Modify theme and appearance settings (admin only)',
 		'moderate_comments' => 'Moderate and manage comments',
 		'view_stats'        => 'Access website statistics and analytics',
+		'manage_categories' => 'Create and manage categories and tags',
+		'manage_plugins'    => 'Install and manage plugins (admin only)',
+		'manage_options'    => 'Modify site settings and options (admin only)',
 	);
 
 	/**
@@ -99,20 +102,19 @@ class Auth_OAuth2 {
 						'format'   => 'uri',
 					),
 					'state'                 => array(
-						'required' => false,
+						'required' => true,
 						'type'     => 'string',
 					),
 					'code_challenge'        => array(
-						'required'    => false,
+						'required'    => true,
 						'type'        => 'string',
 						'description' => 'PKCE code challenge',
 					),
 					'code_challenge_method' => array(
-						'required'    => false,
+						'required'    => true,
 						'type'        => 'string',
-						'enum'        => array( 'S256', 'plain' ),
-						'default'     => 'S256',
-						'description' => 'PKCE code challenge method',
+						'enum'        => array( 'S256' ),
+						'description' => 'PKCE code challenge method. Only S256 is accepted.',
 					),
 				),
 			)
@@ -146,12 +148,12 @@ class Auth_OAuth2 {
 					'client_secret' => array(
 						'required'    => false,
 						'type'        => 'string',
-						'description' => 'Required unless using PKCE',
+						'description' => 'Optional for public clients that use PKCE. Verified when present.',
 					),
 					'code_verifier' => array(
-						'required'    => false,
+						'required'    => true,
 						'type'        => 'string',
-						'description' => 'PKCE code verifier (required if code_challenge was used)',
+						'description' => 'PKCE code verifier',
 					),
 				),
 			)
@@ -245,47 +247,47 @@ class Auth_OAuth2 {
 	 * @return void
 	 */
 	private function process_authorize_request(): void {
+		$limited = wp_auth_oauth2_rate_limit( 'authorize' );
+		if ( is_wp_error( $limited ) ) {
+			$this->render_local_authorize_error( 'temporarily_unavailable', 'Too many requests. Try again later.' );
+			return;
+		}
+
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotValidated, WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-		$response_type         = $_GET['response_type'] ?? '';
-		$client_id             = $_GET['client_id'] ?? '';
-		$redirect_uri          = $_GET['redirect_uri'] ?? '';
-		$state                 = $_GET['state'] ?? '';
-		$requested_scope       = $_GET['scope'] ?? 'read';
-		$code_challenge        = $_GET['code_challenge'] ?? '';
-		$code_challenge_method = $_GET['code_challenge_method'] ?? 'S256';
+		$response_type         = isset( $_GET['response_type'] ) ? sanitize_text_field( wp_unslash( $_GET['response_type'] ) ) : '';
+		$client_id             = isset( $_GET['client_id'] ) ? sanitize_text_field( wp_unslash( $_GET['client_id'] ) ) : '';
+		$redirect_uri          = isset( $_GET['redirect_uri'] ) ? (string) wp_unslash( $_GET['redirect_uri'] ) : '';
+		$state                 = isset( $_GET['state'] ) ? (string) wp_unslash( $_GET['state'] ) : '';
+		$requested_scope       = isset( $_GET['scope'] ) ? sanitize_text_field( wp_unslash( $_GET['scope'] ) ) : 'read';
+		$code_challenge        = isset( $_GET['code_challenge'] ) ? sanitize_text_field( wp_unslash( $_GET['code_challenge'] ) ) : '';
+		$code_challenge_method = isset( $_GET['code_challenge_method'] ) ? sanitize_text_field( wp_unslash( $_GET['code_challenge_method'] ) ) : '';
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotValidated, WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 
-		// Validate parameters.
+		$trusted = $this->resolve_trusted_client_redirect( $client_id, $redirect_uri );
+		if ( is_wp_error( $trusted ) ) {
+			$this->render_local_authorize_error( $trusted->get_error_code(), $trusted->get_error_message() );
+			return;
+		}
+
+		$redirect_uri = $trusted['redirect_uri'];
+
 		if ( 'code' !== $response_type ) {
 			$this->redirect_with_error( $redirect_uri, 'unsupported_response_type', $state );
 			return;
 		}
 
-		// Validate PKCE parameters if provided.
-		if ( ! empty( $code_challenge ) ) {
-			if ( ! wp_auth_oauth2_validate_code_challenge_method( $code_challenge_method ) ) {
-				$this->redirect_with_error( $redirect_uri, 'invalid_request', $state );
-				return;
-			}
-		}
-
-		if ( empty( $client_id ) || empty( $redirect_uri ) ) {
+		if ( ! wp_auth_oauth2_validate_state( $state ) ) {
 			$this->redirect_with_error( $redirect_uri, 'invalid_request', $state );
 			return;
 		}
 
-		$client = $this->get_client( $client_id );
-		if ( ! $client ) {
-			$this->redirect_with_error( $redirect_uri, 'unauthorized_client', $state );
+		if ( '' === $code_challenge || ! wp_auth_oauth2_validate_code_challenge( $code_challenge ) ) {
+			$this->redirect_with_error( $redirect_uri, 'invalid_request', $state );
 			return;
 		}
 
-		if ( ! in_array( $redirect_uri, $client['redirect_uris'], true ) ) {
-			$this->redirect_with_error(
-				$client['redirect_uris'][0] ?? null,
-				'invalid_redirect_uri',
-				$state
-			);
+		if ( ! wp_auth_oauth2_validate_code_challenge_method( $code_challenge_method ) ) {
+			$this->redirect_with_error( $redirect_uri, 'invalid_request', $state );
 			return;
 		}
 
@@ -298,21 +300,17 @@ class Auth_OAuth2 {
 			return;
 		}
 
-		if ( ! is_user_logged_in() ) {
+		if ( ! is_user_logged_in() || ! current_user_can( 'read' ) ) {
 			$query_args = array(
-				'oauth2_authorize' => '1',
-				'response_type'    => $response_type,
-				'client_id'        => $client_id,
-				'redirect_uri'     => $redirect_uri,
-				'state'            => $state,
-				'scope'            => $requested_scope,
+				'oauth2_authorize'      => '1',
+				'response_type'         => $response_type,
+				'client_id'             => $client_id,
+				'redirect_uri'          => $redirect_uri,
+				'state'                 => $state,
+				'scope'                 => $requested_scope,
+				'code_challenge'        => $code_challenge,
+				'code_challenge_method' => $code_challenge_method,
 			);
-
-			// Preserve PKCE parameters if provided.
-			if ( ! empty( $code_challenge ) ) {
-				$query_args['code_challenge']        = $code_challenge;
-				$query_args['code_challenge_method'] = $code_challenge_method;
-			}
 
 			$login_url = wp_login_url( add_query_arg( $query_args, home_url() ) );
 
@@ -331,6 +329,55 @@ class Auth_OAuth2 {
 
 		// Show consent screen (pass PKCE params to preserve them in the form).
 		$this->show_consent_screen( $client_id, $redirect_uri, $state, $valid_scopes, $code_challenge, $code_challenge_method );
+	}
+
+	/**
+	 * Resolve a registered client and exact-match redirect URI.
+	 *
+	 * Errors from this method must be rendered locally. The redirect URI is
+	 * not trusted until this method succeeds.
+	 *
+	 * @param string $client_id    Client identifier.
+	 * @param string $redirect_uri Requested redirect URI.
+	 * @return array{client: array, redirect_uri: string}|WP_Error
+	 */
+	private function resolve_trusted_client_redirect( string $client_id, string $redirect_uri ) {
+		if ( '' === $client_id || '' === $redirect_uri ) {
+			return new WP_Error( 'invalid_request', 'client_id and redirect_uri are required.' );
+		}
+
+		$client = $this->get_client( $client_id );
+		if ( ! $client || empty( $client['redirect_uris'] ) || ! is_array( $client['redirect_uris'] ) ) {
+			return new WP_Error( 'unauthorized_client', 'Unknown client.' );
+		}
+
+		foreach ( $client['redirect_uris'] as $registered ) {
+			if ( is_string( $registered ) && wp_auth_oauth2_hash_equals( $registered, $redirect_uri ) ) {
+				return array(
+					'client'       => $client,
+					'redirect_uri' => $registered,
+				);
+			}
+		}
+
+		return new WP_Error( 'invalid_request', 'redirect_uri is not registered for this client.' );
+	}
+
+	/**
+	 * Render an authorization error on this site.
+	 *
+	 * Used when the redirect URI cannot be trusted.
+	 *
+	 * @param string $error   Error code.
+	 * @param string $message Error message.
+	 * @return void
+	 */
+	private function render_local_authorize_error( string $error, string $message ): void {
+		wp_die(
+			esc_html( $message ),
+			esc_html( 'OAuth2 error: ' . $error ),
+			array( 'response' => 400 )
+		);
 	}
 
 	/**
@@ -399,6 +446,12 @@ class Auth_OAuth2 {
 			case 'view_stats':
 				// phpcs:ignore WordPress.WP.Capabilities.Unknown -- view_query_monitor is a custom capability.
 				return user_can( $user, 'view_query_monitor' ); // Or custom capability.
+			case 'manage_categories':
+				return user_can( $user, 'manage_categories' );
+			case 'manage_plugins':
+				return user_can( $user, 'activate_plugins' );
+			case 'manage_options':
+				return user_can( $user, 'manage_options' );
 			default:
 				return false;
 		}
@@ -771,14 +824,13 @@ class Auth_OAuth2 {
 
 				<!-- Actions -->
 				<form method="POST" action="">
+					<?php wp_nonce_field( 'oauth2_consent', 'oauth2_consent_nonce' ); ?>
 					<input type="hidden" name="client_id" value="<?php echo esc_attr( $client_id ); ?>">
 					<input type="hidden" name="redirect_uri" value="<?php echo esc_attr( $redirect_uri ); ?>">
 					<input type="hidden" name="state" value="<?php echo esc_attr( $state ); ?>">
 					<input type="hidden" name="scope" value="<?php echo esc_attr( implode( ' ', $scopes ) ); ?>">
-					<?php if ( ! empty( $code_challenge ) ) : ?>
-						<input type="hidden" name="code_challenge" value="<?php echo esc_attr( $code_challenge ); ?>">
-						<input type="hidden" name="code_challenge_method" value="<?php echo esc_attr( $code_challenge_method ); ?>">
-					<?php endif; ?>
+					<input type="hidden" name="code_challenge" value="<?php echo esc_attr( $code_challenge ); ?>">
+					<input type="hidden" name="code_challenge_method" value="<?php echo esc_attr( $code_challenge_method ); ?>">
 
 					<div class="oauth-actions">
 						<button type="submit" name="oauth2_consent" value="deny" class="btn btn-cancel">
@@ -834,35 +886,60 @@ class Auth_OAuth2 {
 	 * @return void
 	 */
 	private function handle_consent_response( string $client_id, string $redirect_uri, string $state, array $scopes, int $user_id, string $code_challenge = '', string $code_challenge_method = 'S256' ): void {
-		// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotValidated, WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-		$consent = $_POST['oauth2_consent'] ?? '';
-
-		// Retrieve PKCE params from POST if not passed (from form submission).
-		// phpcs:disable WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotValidated, WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-		if ( empty( $code_challenge ) && ! empty( $_POST['code_challenge'] ) ) {
-			$code_challenge        = $_POST['code_challenge'];
-			$code_challenge_method = $_POST['code_challenge_method'] ?? 'S256';
+		if ( ! is_user_logged_in() || ! current_user_can( 'read' ) || get_current_user_id() !== $user_id ) {
+			$this->render_local_authorize_error( 'access_denied', 'You must be signed in to approve this request.' );
+			return;
 		}
+
+		$nonce = isset( $_POST['oauth2_consent_nonce'] ) ? sanitize_text_field( wp_unslash( $_POST['oauth2_consent_nonce'] ) ) : '';
+		if ( ! wp_verify_nonce( $nonce, 'oauth2_consent' ) ) {
+			$this->render_local_authorize_error( 'invalid_request', 'The consent request could not be verified.' );
+			return;
+		}
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotValidated, WordPress.Security.ValidatedSanitizedInput.MissingUnslash
+		$consent = isset( $_POST['oauth2_consent'] ) ? sanitize_text_field( wp_unslash( $_POST['oauth2_consent'] ) ) : '';
+
+		// phpcs:disable WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotValidated, WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		$posted_client    = isset( $_POST['client_id'] ) ? sanitize_text_field( wp_unslash( $_POST['client_id'] ) ) : '';
+		$posted_redirect  = isset( $_POST['redirect_uri'] ) ? (string) wp_unslash( $_POST['redirect_uri'] ) : '';
+		$posted_state     = isset( $_POST['state'] ) ? (string) wp_unslash( $_POST['state'] ) : '';
+		$posted_challenge = isset( $_POST['code_challenge'] ) ? sanitize_text_field( wp_unslash( $_POST['code_challenge'] ) ) : '';
+		$posted_method    = isset( $_POST['code_challenge_method'] ) ? sanitize_text_field( wp_unslash( $_POST['code_challenge_method'] ) ) : '';
 		// phpcs:enable WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotValidated, WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 
-		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-		error_log(
-			'OAuth2 Debug: Handling consent response - ' . wp_json_encode(
-				array(
-					'consent'      => $consent,
-					'client_id'    => $client_id,
-					'redirect_uri' => $redirect_uri,
-					'state'        => $state,
-					'scopes'       => $scopes,
-					'user_id'      => $user_id,
-					'has_pkce'     => ! empty( $code_challenge ),
-				)
+		if ( ! wp_auth_oauth2_hash_equals( $client_id, $posted_client ) || ! wp_auth_oauth2_hash_equals( $redirect_uri, $posted_redirect ) || ! wp_auth_oauth2_hash_equals( $state, $posted_state ) ) {
+			$this->render_local_authorize_error( 'invalid_request', 'The consent request did not match the authorization request.' );
+			return;
+		}
+
+		if ( '' !== $posted_challenge ) {
+			$code_challenge        = $posted_challenge;
+			$code_challenge_method = $posted_method;
+		}
+
+		$trusted = $this->resolve_trusted_client_redirect( $client_id, $redirect_uri );
+		if ( is_wp_error( $trusted ) ) {
+			$this->render_local_authorize_error( $trusted->get_error_code(), $trusted->get_error_message() );
+			return;
+		}
+
+		if ( ! wp_auth_oauth2_validate_state( $state ) || ! wp_auth_oauth2_validate_code_challenge( $code_challenge ) || ! wp_auth_oauth2_validate_code_challenge_method( $code_challenge_method ) ) {
+			$this->redirect_with_error( $redirect_uri, 'invalid_request', $state );
+			return;
+		}
+
+		$this->debug_log(
+			'Handling consent response',
+			array(
+				'consent'   => $consent,
+				'client_id' => $client_id,
+				'user_id'   => $user_id,
+				'has_pkce'  => true,
 			)
 		);
 
 		if ( 'approve' !== $consent ) {
-			// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-			error_log( 'OAuth2 Debug: Access denied by user' );
 			$this->redirect_with_error( $redirect_uri, 'access_denied', $state );
 			return;
 		}
@@ -872,40 +949,31 @@ class Auth_OAuth2 {
 
 		// Store authorization code with approved scopes and PKCE params.
 		$code_data = array(
-			'client_id'    => $client_id,
-			'user_id'      => $user_id,
-			'redirect_uri' => $redirect_uri,
-			'scopes'       => $scopes,
-			'created'      => time(),
+			'client_id'             => $client_id,
+			'user_id'               => $user_id,
+			'redirect_uri'          => $redirect_uri,
+			'scopes'                => $scopes,
+			'created'               => time(),
+			'code_challenge'        => $code_challenge,
+			'code_challenge_method' => 'S256',
 		);
-
-		// Add PKCE parameters if present.
-		if ( ! empty( $code_challenge ) ) {
-			$code_data['code_challenge']        = $code_challenge;
-			$code_data['code_challenge_method'] = $code_challenge_method;
-		}
 
 		set_transient( $this->code_key( $code ), $code_data, self::CODE_TTL );
 
 		// Redirect back to application with authorization code.
 		$location = add_query_arg(
-			array_filter(
-				array(
-					'code'  => $code,
-					'state' => $state,
-				)
+			array(
+				'code'  => $code,
+				'state' => $state,
 			),
 			$redirect_uri
 		);
 
-		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-		error_log(
-			'OAuth2 Debug: Redirecting to callback with code - ' . wp_json_encode(
-				array(
-					'code'              => substr( $code, 0, 10 ) . '...',
-					'state'             => $state,
-					'redirect_location' => $location,
-				)
+		$this->debug_log(
+			'Redirecting to registered callback',
+			array(
+				'client_id' => $client_id,
+				'state'     => $state,
 			)
 		);
 
@@ -978,62 +1046,30 @@ class Auth_OAuth2 {
 	public function authorize_endpoint( WP_REST_Request $request ) {
 		wp_auth_oauth2_maybe_add_cors_headers();
 
-		$response_type = $request->get_param( 'response_type' );
-		$client_id     = $request->get_param( 'client_id' );
-		$redirect_uri  = $request->get_param( 'redirect_uri' );
-		$state         = $request->get_param( 'state' );
-
-		if ( 'code' !== $response_type ) {
-			return $this->oauth_error_redirect( $redirect_uri, 'unsupported_response_type', $state );
+		$limited = wp_auth_oauth2_rate_limit( 'authorize' );
+		if ( is_wp_error( $limited ) ) {
+			return $limited;
 		}
 
-		$client = $this->get_client( $client_id );
-		if ( ! $client ) {
-			return $this->oauth_error_redirect( $redirect_uri, 'unauthorized_client', $state );
+		$client_id    = (string) $request->get_param( 'client_id' );
+		$redirect_uri = (string) $request->get_param( 'redirect_uri' );
+		$trusted      = $this->resolve_trusted_client_redirect( $client_id, $redirect_uri );
+		if ( is_wp_error( $trusted ) ) {
+			return $trusted;
 		}
 
-		if ( ! in_array( $redirect_uri, $client['redirect_uris'], true ) ) {
-			return $this->oauth_error_redirect(
-				$client['redirect_uris'][0] ?? null,
-				'invalid_redirect_uri',
-				$state
-			);
-		}
-
-		if ( ! is_user_logged_in() ) {
-			$login_url = wp_login_url( add_query_arg( $request->get_query_params(), rest_url( 'oauth2/v1/authorize' ) ) );
-			wp_safe_redirect( $login_url );
-			exit;
-		}
-
-		$user = wp_get_current_user();
-		$code = wp_auth_oauth2_generate_token( 32 );
-
-		// Store authorization code.
-		set_transient(
-			$this->code_key( $code ),
-			array(
-				'client_id'    => $client_id,
-				'user_id'      => $user->ID,
-				'redirect_uri' => $redirect_uri,
-				'created'      => time(),
-			),
-			self::CODE_TTL
+		$query_args = array(
+			'oauth2_authorize'      => '1',
+			'response_type'         => (string) $request->get_param( 'response_type' ),
+			'client_id'             => $client_id,
+			'redirect_uri'          => $trusted['redirect_uri'],
+			'state'                 => (string) $request->get_param( 'state' ),
+			'scope'                 => (string) ( $request->get_param( 'scope' ) ? $request->get_param( 'scope' ) : 'read' ),
+			'code_challenge'        => (string) $request->get_param( 'code_challenge' ),
+			'code_challenge_method' => (string) $request->get_param( 'code_challenge_method' ),
 		);
 
-		// Auto-approve for demo (in production, show consent screen).
-		$location = add_query_arg(
-			array_filter(
-				array(
-					'code'  => $code,
-					'state' => $state,
-				)
-			),
-			$redirect_uri
-		);
-
-		// phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- OAuth2 requires redirecting to client redirect_uri.
-		wp_redirect( $location );
+		wp_safe_redirect( add_query_arg( $query_args, home_url( '/' ) ) );
 		exit;
 	}
 
@@ -1048,12 +1084,17 @@ class Auth_OAuth2 {
 	public function token_endpoint( WP_REST_Request $request ) {
 		wp_auth_oauth2_maybe_add_cors_headers();
 
+		$limited = wp_auth_oauth2_rate_limit( 'token' );
+		if ( is_wp_error( $limited ) ) {
+			return $limited;
+		}
+
 		$grant_type    = $request->get_param( 'grant_type' );
-		$code          = $request->get_param( 'code' );
-		$redirect_uri  = $request->get_param( 'redirect_uri' );
-		$client_id     = $request->get_param( 'client_id' );
+		$code          = (string) $request->get_param( 'code' );
+		$redirect_uri  = (string) $request->get_param( 'redirect_uri' );
+		$client_id     = (string) $request->get_param( 'client_id' );
 		$client_secret = $request->get_param( 'client_secret' );
-		$code_verifier = $request->get_param( 'code_verifier' );
+		$code_verifier = (string) $request->get_param( 'code_verifier' );
 
 		if ( 'authorization_code' !== $grant_type ) {
 			return wp_auth_oauth2_error_response(
@@ -1072,51 +1113,9 @@ class Auth_OAuth2 {
 			);
 		}
 
-		$code_data = get_transient( $this->code_key( $code ) );
-		if ( ! $code_data ) {
-			return wp_auth_oauth2_error_response(
-				'invalid_grant',
-				'Invalid or expired authorization code',
-				400
-			);
-		}
-
-		// Check if PKCE was used in the authorization request.
-		$pkce_required = ! empty( $code_data['code_challenge'] );
-
-		if ( $pkce_required ) {
-			// PKCE flow: validate code_verifier.
-			if ( empty( $code_verifier ) ) {
-				return wp_auth_oauth2_error_response(
-					'invalid_request',
-					'code_verifier is required when PKCE is used',
-					400
-				);
-			}
-
-			$code_challenge        = $code_data['code_challenge'];
-			$code_challenge_method = $code_data['code_challenge_method'] ?? 'S256';
-
-			if ( ! wp_auth_oauth2_verify_code_challenge( $code_verifier, $code_challenge, $code_challenge_method ) ) {
-				return wp_auth_oauth2_error_response(
-					'invalid_grant',
-					'Invalid code_verifier',
-					400
-				);
-			}
-
-			// PKCE validated successfully - client_secret not required.
-		} else {
-			// Traditional flow: require client_secret.
-			if ( empty( $client_secret ) ) {
-				return wp_auth_oauth2_error_response(
-					'invalid_request',
-					'client_secret is required when PKCE is not used',
-					400
-				);
-			}
-
-			if ( ! wp_check_password( $client_secret, $client['client_secret'] ) ) {
+		if ( is_string( $client_secret ) && '' !== $client_secret ) {
+			$stored_secret = isset( $client['client_secret'] ) ? (string) $client['client_secret'] : '';
+			if ( '' === $stored_secret || ! wp_check_password( $client_secret, $stored_secret ) ) {
 				return wp_auth_oauth2_error_response(
 					'invalid_client',
 					'Invalid client credentials',
@@ -1125,7 +1124,51 @@ class Auth_OAuth2 {
 			}
 		}
 
-		if ( $code_data['client_id'] !== $client_id ) {
+		$code_data = $this->consume_authorization_code( $code );
+		if ( ! $code_data ) {
+			return wp_auth_oauth2_error_response(
+				'invalid_grant',
+				'Invalid or expired authorization code',
+				400
+			);
+		}
+
+		if ( empty( $code_data['created'] ) || ( time() - (int) $code_data['created'] ) > self::CODE_TTL ) {
+			return wp_auth_oauth2_error_response(
+				'invalid_grant',
+				'Invalid or expired authorization code',
+				400
+			);
+		}
+
+		if ( empty( $code_verifier ) || ! wp_auth_oauth2_validate_code_verifier( $code_verifier ) ) {
+			return wp_auth_oauth2_error_response(
+				'invalid_request',
+				'code_verifier is required',
+				400
+			);
+		}
+
+		$code_challenge        = isset( $code_data['code_challenge'] ) ? (string) $code_data['code_challenge'] : '';
+		$code_challenge_method = isset( $code_data['code_challenge_method'] ) ? (string) $code_data['code_challenge_method'] : '';
+
+		if ( '' === $code_challenge || ! wp_auth_oauth2_validate_code_challenge_method( $code_challenge_method ) ) {
+			return wp_auth_oauth2_error_response(
+				'invalid_grant',
+				'PKCE is required',
+				400
+			);
+		}
+
+		if ( ! wp_auth_oauth2_verify_code_challenge( $code_verifier, $code_challenge, 'S256' ) ) {
+			return wp_auth_oauth2_error_response(
+				'invalid_grant',
+				'Invalid code_verifier',
+				400
+			);
+		}
+
+		if ( ! wp_auth_oauth2_hash_equals( (string) $code_data['client_id'], $client_id ) ) {
 			return wp_auth_oauth2_error_response(
 				'invalid_grant',
 				'Authorization code was issued to another client',
@@ -1133,16 +1176,13 @@ class Auth_OAuth2 {
 			);
 		}
 
-		if ( $code_data['redirect_uri'] !== $redirect_uri ) {
+		if ( ! wp_auth_oauth2_hash_equals( (string) $code_data['redirect_uri'], $redirect_uri ) ) {
 			return wp_auth_oauth2_error_response(
 				'invalid_grant',
 				'Redirect URI does not match',
 				400
 			);
 		}
-
-		// Consume the authorization code.
-		delete_transient( $this->code_key( $code ) );
 
 		$approved_scopes = $code_data['scopes'] ?? array( 'read' );
 		$access_token    = $this->issue_access_token( (int) $code_data['user_id'], $client_id, $approved_scopes );
@@ -1155,21 +1195,8 @@ class Auth_OAuth2 {
 		// Store refresh token in database.
 		$this->store_oauth2_refresh_token( $code_data['user_id'], $refresh_token, $refresh_expires, $client_id, $approved_scopes );
 
-		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-		error_log(
-			'OAuth2 Debug: About to set refresh token cookie - ' . wp_json_encode(
-				array(
-					'cookie_name' => self::OAUTH2_REFRESH_COOKIE_NAME,
-					'expires_at'  => gmdate( 'Y-m-d H:i:s', $refresh_expires ),
-					'path'        => '/wp-json/oauth2/v1/',
-					'user_id'     => $code_data['user_id'],
-					'client_id'   => $client_id,
-				)
-			)
-		);
-
 		// Set refresh token as HttpOnly cookie.
-		$cookie_set = wp_auth_oauth2_set_cookie(
+		wp_auth_oauth2_set_cookie(
 			self::OAUTH2_REFRESH_COOKIE_NAME,
 			$refresh_token,
 			$refresh_expires,
@@ -1178,12 +1205,13 @@ class Auth_OAuth2 {
 			true
 		);
 
-		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-		error_log( 'OAuth2 Debug: OAuth2 token exchange successful, cookie set result: ' . ( $cookie_set ? 'SUCCESS' : 'FAILED' ) );
-
-		// Debug: Check what cookies are available after setting.
-		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-		error_log( 'OAuth2 Debug: 🍪 Cookies after token exchange: ' . wp_json_encode( $_COOKIE ) );
+		$this->debug_log(
+			'Token exchange succeeded',
+			array(
+				'user_id'   => $code_data['user_id'],
+				'client_id' => $client_id,
+			)
+		);
 
 		return wp_auth_oauth2_success_response(
 			array(
@@ -1195,6 +1223,33 @@ class Auth_OAuth2 {
 			'Token generated successfully',
 			200
 		);
+	}
+
+	/**
+	 * Load and immediately delete an authorization code.
+	 *
+	 * Codes are single-use even when later validation fails.
+	 *
+	 * @param string $code Authorization code.
+	 * @return array|null Code payload or null.
+	 */
+	private function consume_authorization_code( string $code ): ?array {
+		if ( '' === $code ) {
+			return null;
+		}
+
+		foreach ( $this->code_keys( $code ) as $key ) {
+			$code_data = get_transient( $key );
+			delete_transient( $key );
+			if ( is_array( $code_data ) ) {
+				foreach ( $this->code_keys( $code ) as $alias ) {
+					delete_transient( $alias );
+				}
+				return $code_data;
+			}
+		}
+
+		return null;
 	}
 
 	/**
@@ -1226,8 +1281,8 @@ class Auth_OAuth2 {
 			$token = trim( substr( $auth_header, 7 ) );
 		}
 
-		$token_data     = get_transient( $this->token_key( $token ) );
-		$granted_scopes = $token_data['scopes'] ?? array( 'read' );
+		$token_data     = $this->get_access_token_data( $token );
+		$granted_scopes = is_array( $token_data ) ? ( $token_data['scopes'] ?? array() ) : array();
 
 		// Build response data based on granted scopes.
 		$response_data = array(
@@ -1263,6 +1318,11 @@ class Auth_OAuth2 {
 	public function refresh_token_endpoint( WP_REST_Request $request ) {
 		wp_auth_oauth2_maybe_add_cors_headers();
 
+		$limited = wp_auth_oauth2_rate_limit( 'refresh' );
+		if ( is_wp_error( $limited ) ) {
+			return $limited;
+		}
+
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotValidated, WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 		$refresh_token = $_COOKIE[ self::OAUTH2_REFRESH_COOKIE_NAME ] ?? '';
 
@@ -1292,32 +1352,29 @@ class Auth_OAuth2 {
 		$approved_scopes = json_decode( $token_data['scopes'], true ) ?? array( 'read' );
 		$access_token    = $this->issue_access_token( (int) $token_data['user_id'], (string) $token_data['client_id'], $approved_scopes );
 
-		// Optionally rotate refresh token for better security.
-		if ( apply_filters( 'wp_auth_oauth2_rotate_oauth2_refresh_token', true ) ) {
-			$now               = time();
-			$new_refresh_token = wp_auth_oauth2_generate_token( 64 );
-			$refresh_expires   = $now + self::REFRESH_TTL;
+		// Always rotate refresh tokens. Reuse of a revoked token is handled
+		// in validate_oauth2_refresh_token().
+		$now               = time();
+		$new_refresh_token = wp_auth_oauth2_generate_token( 64 );
+		$refresh_expires   = $now + self::REFRESH_TTL;
 
-			// Rotate refresh token (revoke old, create new).
-			$this->rotate_oauth2_refresh_token(
-				$refresh_token,
-				$new_refresh_token,
-				$token_data['user_id'],
-				$refresh_expires,
-				$token_data['client_id'],
-				$approved_scopes
-			);
+		$this->rotate_oauth2_refresh_token(
+			$refresh_token,
+			$new_refresh_token,
+			$token_data['user_id'],
+			$refresh_expires,
+			$token_data['client_id'],
+			$approved_scopes
+		);
 
-			// Set new refresh token cookie.
-			wp_auth_oauth2_set_cookie(
-				self::OAUTH2_REFRESH_COOKIE_NAME,
-				$new_refresh_token,
-				$refresh_expires,
-				'/wp-json/oauth2/v1/',
-				true,
-				true
-			);
-		}
+		wp_auth_oauth2_set_cookie(
+			self::OAUTH2_REFRESH_COOKIE_NAME,
+			$new_refresh_token,
+			$refresh_expires,
+			'/wp-json/oauth2/v1/',
+			true,
+			true
+		);
 
 		return wp_auth_oauth2_success_response(
 			array(
@@ -1342,6 +1399,11 @@ class Auth_OAuth2 {
 	public function logout_endpoint( WP_REST_Request $request ) {
 		wp_auth_oauth2_maybe_add_cors_headers();
 
+		$limited = wp_auth_oauth2_rate_limit( 'logout' );
+		if ( is_wp_error( $limited ) ) {
+			return $limited;
+		}
+
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotValidated, WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 		$refresh_token = $_COOKIE[ self::OAUTH2_REFRESH_COOKIE_NAME ] ?? '';
 
@@ -1365,6 +1427,11 @@ class Auth_OAuth2 {
 	 */
 	public function revoke_endpoint( WP_REST_Request $request ) {
 		wp_auth_oauth2_maybe_add_cors_headers();
+
+		$limited = wp_auth_oauth2_rate_limit( 'revoke' );
+		if ( is_wp_error( $limited ) ) {
+			return $limited;
+		}
 
 		$token           = $request->get_param( 'token' );
 		$token_type_hint = $request->get_param( 'token_type_hint' );
@@ -1446,8 +1513,7 @@ class Auth_OAuth2 {
 			return true;
 		}
 
-		$stored = get_transient( $this->token_key( $token ) );
-		return ! empty( $stored );
+		return null !== $this->get_access_token_data( $token );
 	}
 
 	/**
@@ -1459,7 +1525,7 @@ class Auth_OAuth2 {
 	 * @return true|WP_Error True when the user is set, or an error.
 	 */
 	public function authenticate_bearer( string $token ) {
-		$token_data = get_transient( $this->token_key( $token ) );
+		$token_data = $this->get_access_token_data( $token );
 
 		if ( ! $token_data ) {
 			return new WP_Error(
@@ -1510,7 +1576,9 @@ class Auth_OAuth2 {
 		}
 
 		// First try to get clients from admin settings.
-		$oauth2_settings = WP_REST_Auth_OAuth2_Admin_Settings::get_oauth2_settings();
+		$oauth2_settings = class_exists( 'WP_REST_Auth_OAuth2_Admin_Settings' )
+			? WP_REST_Auth_OAuth2_Admin_Settings::get_oauth2_settings()
+			: array();
 		$clients         = $oauth2_settings['clients'] ?? array();
 
 		if ( isset( $clients[ $client_id ] ) ) {
@@ -1529,7 +1597,20 @@ class Auth_OAuth2 {
 	 * @return string Transient key.
 	 */
 	private function code_key( string $code ): string {
-		return 'oauth2_code_' . md5( $code );
+		return 'oauth2_code_' . wp_auth_oauth2_hash_token( $code, WP_OAUTH2_SECRET );
+	}
+
+	/**
+	 * Current and legacy authorization-code transient keys.
+	 *
+	 * @param string $code Authorization code.
+	 * @return string[] Transient keys.
+	 */
+	private function code_keys( string $code ): array {
+		return array(
+			$this->code_key( $code ),
+			'oauth2_code_' . md5( $code ),
+		);
 	}
 
 	/**
@@ -1539,7 +1620,37 @@ class Auth_OAuth2 {
 	 * @return string Transient key.
 	 */
 	private function token_key( string $token ): string {
-		return 'oauth2_token_' . md5( $token );
+		return 'oauth2_token_' . wp_auth_oauth2_hash_token( $token, WP_OAUTH2_SECRET );
+	}
+
+	/**
+	 * Current and legacy access-token transient keys.
+	 *
+	 * @param string $token Access token.
+	 * @return string[] Transient keys.
+	 */
+	private function token_keys( string $token ): array {
+		return array(
+			$this->token_key( $token ),
+			'oauth2_token_' . md5( $token ),
+		);
+	}
+
+	/**
+	 * Load stored access-token data from current or legacy keys.
+	 *
+	 * @param string $token Access token.
+	 * @return array|null Token payload.
+	 */
+	private function get_access_token_data( string $token ): ?array {
+		foreach ( $this->token_keys( $token ) as $key ) {
+			$stored = get_transient( $key );
+			if ( is_array( $stored ) ) {
+				return $stored;
+			}
+		}
+
+		return null;
 	}
 
 	/**
@@ -1552,16 +1663,7 @@ class Auth_OAuth2 {
 	 * @return void
 	 */
 	private function debug_log( string $message, $data = null ) {
-		$general_settings = WP_REST_Auth_OAuth2_Admin_Settings::get_general_settings();
-
-		if ( $general_settings['enable_debug_logging'] ) {
-			$log_message = 'OAuth2 Debug: ' . $message;
-			if ( null !== $data ) {
-				$log_message .= ' - ' . wp_json_encode( $data );
-			}
-			// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-			error_log( $log_message );
-		}
+		wp_auth_oauth2_debug_log( $message, $data );
 	}
 
 	/**
@@ -1630,7 +1732,11 @@ class Auth_OAuth2 {
 	 * @return bool True if revoked.
 	 */
 	public function revoke_token( string $access_token ): bool {
-		return delete_transient( $this->token_key( $access_token ) );
+		$deleted = false;
+		foreach ( $this->token_keys( $access_token ) as $key ) {
+			$deleted = delete_transient( $key ) || $deleted;
+		}
+		return $deleted;
 	}
 
 	/**
@@ -1661,7 +1767,13 @@ class Auth_OAuth2 {
 			return false;
 		}
 
-		return in_array( $redirect_uri, $client['redirect_uris'], true );
+		foreach ( $client['redirect_uris'] as $registered ) {
+			if ( is_string( $registered ) && wp_auth_oauth2_hash_equals( $registered, $redirect_uri ) ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**
@@ -1675,13 +1787,27 @@ class Auth_OAuth2 {
 	 * @return mixed Result or error.
 	 */
 	public function validate_request_scopes( $result, $server, $request ) {
-		// Skip validation if there's already an error or no token scopes stored.
-		if ( is_wp_error( $result ) || empty( $this->current_token_scopes ) ) {
+		if ( is_wp_error( $result ) ) {
 			return $result;
 		}
 
 		$route  = $request->get_route();
 		$method = $request->get_method();
+
+		if ( $this->is_plugin_protocol_route( $route ) ) {
+			return $result;
+		}
+
+		if ( empty( $this->current_token_scopes ) ) {
+			return new WP_Error(
+				'rest_forbidden_scope',
+				'OAuth2 access token has no granted scopes.',
+				array(
+					'status'       => 403,
+					'oauth2_error' => 'insufficient_scope',
+				)
+			);
+		}
 
 		// Debug logging.
 		$this->debug_log(
@@ -1706,8 +1832,24 @@ class Auth_OAuth2 {
 		);
 
 		if ( empty( $required_scopes ) ) {
-			$this->debug_log( 'No scopes required for this endpoint, allowing access' );
-			return $result; // No specific scopes required.
+			$this->debug_log(
+				'Access DENIED - unmapped route',
+				array(
+					'method' => $method,
+					'route'  => $route,
+				)
+			);
+
+			return new WP_Error(
+				'rest_forbidden_scope',
+				'This endpoint is not mapped to an OAuth2 scope.',
+				array(
+					'status'         => 403,
+					'oauth2_error'   => 'insufficient_scope',
+					'request_method' => $method,
+					'request_route'  => $route,
+				)
+			);
 		}
 
 		// Check if token has at least one required scope.
@@ -1745,9 +1887,18 @@ class Auth_OAuth2 {
 			);
 		}
 
-		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-		error_log( 'OAuth2 Debug: Access GRANTED - scope validation passed' );
+		$this->debug_log( 'Access granted - scope validation passed' );
 		return $result;
+	}
+
+	/**
+	 * Whether a route belongs to this plugin's OAuth protocol surface.
+	 *
+	 * @param string $route REST route.
+	 * @return bool True for /oauth2/v1 routes.
+	 */
+	private function is_plugin_protocol_route( string $route ): bool {
+		return 0 === strpos( $route, '/oauth2/v1' );
 	}
 
 	/**
@@ -1800,9 +1951,43 @@ class Auth_OAuth2 {
 			'POST:/wp/v2/tags'           => array( 'manage_categories' ),
 			'PUT:/wp/v2/tags/*'          => array( 'manage_categories' ),
 			'DELETE:/wp/v2/tags/*'       => array( 'manage_categories' ),
+
+			// Pages endpoints.
+			'GET:/wp/v2/pages'           => array( 'read' ),
+			'GET:/wp/v2/pages/*'         => array( 'read' ),
+			'POST:/wp/v2/pages'          => array( 'write' ),
+			'PUT:/wp/v2/pages/*'         => array( 'write' ),
+			'PATCH:/wp/v2/pages/*'       => array( 'write' ),
+			'DELETE:/wp/v2/pages/*'      => array( 'delete' ),
+
+			// Index and types.
+			'GET:/wp/v2'                 => array( 'read' ),
+			'GET:/wp/v2/'                => array( 'read' ),
+			'GET:/wp/v2/types'           => array( 'read' ),
+			'GET:/wp/v2/types/*'         => array( 'read' ),
+			'GET:/wp/v2/statuses'        => array( 'read' ),
+			'GET:/wp/v2/taxonomies'      => array( 'read' ),
+			'GET:/wp/v2/taxonomies/*'    => array( 'read' ),
+
+			// Settings, plugins, themes.
+			'GET:/wp/v2/settings'        => array( 'manage_options' ),
+			'POST:/wp/v2/settings'       => array( 'manage_options' ),
+			'PUT:/wp/v2/settings'        => array( 'manage_options' ),
+			'PATCH:/wp/v2/settings'      => array( 'manage_options' ),
+			'GET:/wp/v2/plugins'         => array( 'manage_plugins' ),
+			'POST:/wp/v2/plugins'        => array( 'manage_plugins' ),
+			'GET:/wp/v2/plugins/*'       => array( 'manage_plugins' ),
+			'PUT:/wp/v2/plugins/*'       => array( 'manage_plugins' ),
+			'DELETE:/wp/v2/plugins/*'    => array( 'manage_plugins' ),
+			'GET:/wp/v2/themes'          => array( 'edit_theme' ),
+			'GET:/wp/v2/themes/*'        => array( 'edit_theme' ),
 		);
 
 		$route_pattern = $method . ':' . $route;
+		$mapped        = apply_filters( 'wp_auth_oauth2_endpoint_scopes', $endpoint_scopes, $route, $method );
+		if ( is_array( $mapped ) ) {
+			$endpoint_scopes = $mapped;
+		}
 
 		// Try exact match first.
 		if ( isset( $endpoint_scopes[ $route_pattern ] ) ) {
@@ -1819,7 +2004,7 @@ class Auth_OAuth2 {
 			}
 		}
 
-		return array(); // No specific scopes required.
+		return array();
 	}
 
 	/**
@@ -1858,6 +2043,7 @@ class Auth_OAuth2 {
 		$token_data = $this->refresh_token_manager->validate( $refresh_token );
 
 		if ( ! $token_data ) {
+			$this->detect_refresh_token_reuse( $refresh_token );
 			return new WP_Error(
 				'invalid_refresh_token',
 				'Invalid or expired refresh token',
@@ -1866,6 +2052,62 @@ class Auth_OAuth2 {
 		}
 
 		return $token_data;
+	}
+
+	/**
+	 * Revoke a refresh-token family when a rotated token is reused.
+	 *
+	 * The shared toolkit validates only active tokens. This plugin looks up
+	 * the hash including revoked rows and, on reuse, revokes every token for
+	 * that user and client.
+	 *
+	 * @param string $refresh_token Presented refresh token.
+	 * @return void
+	 */
+	private function detect_refresh_token_reuse( string $refresh_token ): void {
+		global $wpdb;
+
+		if ( ! isset( $wpdb ) || ! is_object( $wpdb ) ) {
+			return;
+		}
+
+		$table_name = $wpdb->prefix . 'oauth2_refresh_tokens';
+		$token_hash = wp_auth_oauth2_hash_token( $refresh_token, WP_OAUTH2_SECRET );
+
+		$row = $wpdb->get_row(
+			$wpdb->prepare(
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				"SELECT user_id, client_id, is_revoked FROM {$table_name} WHERE token_hash = %s AND token_type = %s",
+				$token_hash,
+				'oauth2'
+			),
+			ARRAY_A
+		);
+
+		if ( ! is_array( $row ) || empty( $row['is_revoked'] ) ) {
+			return;
+		}
+
+		$user_id   = (int) $row['user_id'];
+		$client_id = isset( $row['client_id'] ) ? (string) $row['client_id'] : '';
+
+		$wpdb->query(
+			$wpdb->prepare(
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				"UPDATE {$table_name} SET is_revoked = 1 WHERE user_id = %d AND token_type = %s AND client_id = %s",
+				$user_id,
+				'oauth2',
+				$client_id
+			)
+		);
+
+		$this->debug_log(
+			'Refresh token reuse detected; revoked client tokens',
+			array(
+				'user_id'   => $user_id,
+				'client_id' => $client_id,
+			)
+		);
 	}
 
 	/**
