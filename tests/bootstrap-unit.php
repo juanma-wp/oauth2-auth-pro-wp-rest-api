@@ -118,6 +118,246 @@ if ( ! function_exists( 'apply_filters' ) ) {
 	}
 }
 
+if ( ! function_exists( 'sanitize_key' ) ) {
+	/**
+	 * Mock sanitize_key function.
+	 *
+	 * @param string $key Key to sanitize.
+	 * @return string Sanitized key.
+	 */
+	function sanitize_key( $key ) {
+		return preg_replace( '/[^a-z0-9_-]/', '', strtolower( (string) $key ) );
+	}
+}
+
+if ( ! function_exists( 'sanitize_text_field' ) ) {
+	/**
+	 * Mock sanitize_text_field function.
+	 *
+	 * @param string $str String to sanitize.
+	 * @return string Sanitized string.
+	 */
+	function sanitize_text_field( $str ) {
+		return trim( strip_tags( (string) $str ) );
+	}
+}
+
+if ( ! function_exists( 'wp_unslash' ) ) {
+	/**
+	 * Mock wp_unslash function.
+	 *
+	 * @param mixed $value Value.
+	 * @return mixed Unslashed value.
+	 */
+	function wp_unslash( $value ) {
+		return $value;
+	}
+}
+
+if ( ! class_exists( 'WP_Error' ) ) {
+	/**
+	 * Minimal WP_Error for unit tests.
+	 */
+	class WP_Error {
+		/**
+		 * Error code.
+		 *
+		 * @var string
+		 */
+		private $code;
+
+		/**
+		 * Error message.
+		 *
+		 * @var string
+		 */
+		private $message;
+
+		/**
+		 * Error data.
+		 *
+		 * @var mixed
+		 */
+		private $data;
+
+		/**
+		 * Constructor.
+		 *
+		 * @param string $code    Code.
+		 * @param string $message Message.
+		 * @param mixed  $data    Data.
+		 */
+		public function __construct( $code = '', $message = '', $data = array() ) {
+			$this->code    = (string) $code;
+			$this->message = (string) $message;
+			$this->data    = $data;
+		}
+
+		/**
+		 * Get error code.
+		 *
+		 * @return string
+		 */
+		public function get_error_code() {
+			return $this->code;
+		}
+
+		/**
+		 * Get error message.
+		 *
+		 * @return string
+		 */
+		public function get_error_message() {
+			return $this->message;
+		}
+
+		/**
+		 * Get error data.
+		 *
+		 * @return mixed
+		 */
+		public function get_error_data() {
+			return $this->data;
+		}
+	}
+}
+
+if ( ! class_exists( 'WP_REST_Response' ) ) {
+	/**
+	 * Minimal WP_REST_Response for unit tests.
+	 */
+	class WP_REST_Response {
+		/**
+		 * Response data.
+		 *
+		 * @var mixed
+		 */
+		private $data;
+
+		/**
+		 * Status code.
+		 *
+		 * @var int
+		 */
+		private $status;
+
+		/**
+		 * Constructor.
+		 *
+		 * @param mixed $data   Data.
+		 * @param int   $status Status.
+		 */
+		public function __construct( $data = null, $status = 200 ) {
+			$this->data   = $data;
+			$this->status = (int) $status;
+		}
+
+		/**
+		 * Get data.
+		 *
+		 * @return mixed
+		 */
+		public function get_data() {
+			return $this->data;
+		}
+
+		/**
+		 * Get status.
+		 *
+		 * @return int
+		 */
+		public function get_status() {
+			return $this->status;
+		}
+	}
+}
+
+if ( ! function_exists( 'is_wp_error' ) ) {
+	/**
+	 * Mock is_wp_error.
+	 *
+	 * @param mixed $thing Thing.
+	 * @return bool
+	 */
+	function is_wp_error( $thing ) {
+		return $thing instanceof WP_Error;
+	}
+}
+
+if ( ! isset( $GLOBALS['oauth_transients'] ) ) {
+	$GLOBALS['oauth_transients'] = array();
+}
+
+if ( ! function_exists( 'get_transient' ) ) {
+	/**
+	 * Mock get_transient.
+	 *
+	 * @param string $key Key.
+	 * @return mixed
+	 */
+	function get_transient( $key ) {
+		return $GLOBALS['oauth_transients'][ $key ] ?? false;
+	}
+}
+
+if ( ! function_exists( 'set_transient' ) ) {
+	/**
+	 * Mock set_transient.
+	 *
+	 * @param string $key   Key.
+	 * @param mixed  $value Value.
+	 * @param int    $ttl   TTL.
+	 * @return bool
+	 */
+	function set_transient( $key, $value, $ttl ) {
+		$GLOBALS['oauth_transients'][ $key ] = $value;
+		return true;
+	}
+}
+
+if ( ! function_exists( 'delete_transient' ) ) {
+	/**
+	 * Mock delete_transient.
+	 *
+	 * @param string $key Key.
+	 * @return bool
+	 */
+	function delete_transient( $key ) {
+		unset( $GLOBALS['oauth_transients'][ $key ] );
+		return true;
+	}
+}
+
+if ( ! isset( $GLOBALS['wpdb'] ) ) {
+	$GLOBALS['wpdb']         = new stdClass();
+	$GLOBALS['wpdb']->prefix = 'wp_';
+}
+
+if ( ! function_exists( 'wp_hash_password' ) ) {
+	/**
+	 * Mock wp_hash_password.
+	 *
+	 * @param string $password Password.
+	 * @return string Hash.
+	 */
+	function wp_hash_password( $password ) {
+		return password_hash( (string) $password, PASSWORD_DEFAULT );
+	}
+}
+
+if ( ! function_exists( 'wp_check_password' ) ) {
+	/**
+	 * Mock wp_check_password.
+	 *
+	 * @param string $password Password.
+	 * @param string $hash     Hash.
+	 * @return bool
+	 */
+	function wp_check_password( $password, $hash ) {
+		return password_verify( (string) $password, (string) $hash );
+	}
+}
+
 if ( ! function_exists( 'do_action' ) ) {
 	/**
 	 * Mock do_action function

@@ -106,7 +106,7 @@ const response = await fetch('/wp-json/oauth2/v1/token', {
         code: code,
         redirect_uri: 'https://your-app.com/callback',
         client_id: 'your-client-id',
-        code_verifier: 'original-code-verifier' // PKCE verifier
+        code_verifier: 'original-code-verifier' // Required. PKCE S256 verifier.
     })
 });
 
@@ -131,12 +131,16 @@ const posts = await fetch('/wp-json/wp/v2/posts', {
 ## 🔒 Security
 
 - **OAuth 2.0 Authorization Code Flow** - Industry standard authorization
-- **PKCE Support** - OAuth 2.1 requires `code_challenge_method=S256`; `plain` is rejected
-- **Scope-Based Access Control** - Granular permissions per endpoint
-- **Refresh Token Rotation** - Tokens automatically rotate on use
-- **Secure Token Storage** - Hashed tokens in database
+- **PKCE Required (S256)** - Every authorization request must use PKCE. The `plain` method is rejected.
+- **Exact Redirect URI Match** - The client and registered redirect URI are validated before any redirect.
+- **Consent Required** - REST authorize sends the user to login and an explicit consent screen.
+- **Scope-Based Access Control** - Mapped endpoints require a matching scope. Unmapped routes are denied.
+- **Refresh Token Rotation** - Tokens rotate on every refresh. Reuse of a rotated token revokes that client session.
+- **Secure Token Storage** - Refresh tokens are HMAC-hashed. Access tokens are stored under HMAC keys.
+- **Rate Limiting** - Authorize, token, refresh, revoke, and logout are limited per client IP.
+- **Opt-in Debug Logging** - Logs stay off unless enabled, and secrets are redacted.
 - **IP & User Agent Tracking** - Additional security metadata
-- **Configurable Expiration** - Set custom token lifetimes
+- **Configurable Expiration** - Token lifetime constants in code; see changelog for `WP_OAUTH2_*_TTL`.
 
 ## ⚙️ Configuration
 
@@ -195,11 +199,11 @@ Available scopes for granular access control:
 | `abilities:read` | List and inspect WordPress Abilities | `read` |
 | `abilities:execute` | Execute WordPress Abilities | `read` |
 
-Unmapped REST routes fail closed for OAuth access tokens. Map a custom namespace with the `wp_auth_oauth2_required_scopes` filter. `/mcp/*` requires `mcp`. `/wp-abilities/v1/*` requires `abilities:read` for metadata and `abilities:execute` for `/run` and write methods.
+`/mcp/*` requires `mcp`. `/wp-abilities/v1/*` requires `abilities:read` for metadata and `abilities:execute` for `/run` and write methods.
 
 ## 🔐 PKCE Support (For Mobile & SPA Apps)
 
-PKCE (Proof Key for Code Exchange) adds security for public clients that cannot securely store a client secret. OAuth 2.1 requires `S256`. Requests that send `code_challenge_method=plain` receive `invalid_request`.
+PKCE (Proof Key for Code Exchange) adds security for public clients that cannot securely store a client secret.
 
 ### JavaScript Example
 ```javascript
@@ -278,6 +282,18 @@ Check out our companion plugin: **JWT Auth Pro - Secure Refresh Tokens**
 - WordPress 6.2+ (tested up to 7.2)
 - PHP 7.4+
 - HTTPS (recommended for production)
+
+## Upgrade notes (1.0.1)
+
+This security release is incompatible with clients that skip PKCE or `state`.
+
+- Send `state` (8-512 characters) on every authorization request.
+- Send `code_challenge` and `code_challenge_method=S256`. `plain` is rejected.
+- Send `code_verifier` when exchanging the authorization code.
+- Complete the consent screen. `GET /wp-json/oauth2/v1/authorize` no longer issues a code by itself.
+- Request only mapped REST routes, or add a mapping with the `wp_auth_oauth2_endpoint_scopes` filter.
+- Rate limits default to 30 requests per 60 seconds per IP. Override with `WP_OAUTH2_RATE_LIMIT_MAX` and `WP_OAUTH2_RATE_LIMIT_WINDOW`. Set the max to `0` to disable.
+- Enable debug logging in Settings or with `WP_OAUTH2_DEBUG`. Logs never include cookies, tokens, secrets, or authorization codes.
 
 ## 📄 License
 

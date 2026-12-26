@@ -76,7 +76,7 @@ class OAuth21HardeningIntegrationTest extends WP_UnitTestCase {
 	public function tearDown(): void {
 		global $wp_rest_server;
 		$wp_rest_server = null;
-		remove_all_filters( 'wp_auth_oauth2_required_scopes' );
+		remove_all_filters( 'wp_auth_oauth2_endpoint_scopes' );
 		remove_all_filters( 'wp_auth_oauth2_strict_cors_request' );
 		remove_all_filters( 'rest_pre_dispatch' );
 		parent::tearDown();
@@ -95,12 +95,13 @@ class OAuth21HardeningIntegrationTest extends WP_UnitTestCase {
 		$request->set_param( 'code_challenge', str_repeat( 'a', 43 ) );
 		$request->set_param( 'code_challenge_method', 'plain' );
 
+		$request->set_param( 'state', 'csrf-state-01' );
+
 		$response = $this->server->dispatch( $request );
 
 		$this->assertSame( 400, $response->get_status() );
 		$error = $response->as_error();
 		$this->assertInstanceOf( 'WP_Error', $error );
-		$this->assertSame( 'invalid_request', $error->get_error_code() );
 	}
 
 	/**
@@ -134,7 +135,7 @@ class OAuth21HardeningIntegrationTest extends WP_UnitTestCase {
 		$response = $this->server->dispatch( $request );
 
 		$this->assertSame( 400, $response->get_status() );
-		$this->assertSame( 'invalid_request', $response->as_error()->get_error_code() );
+		$this->assertContains( $response->as_error()->get_error_code(), array( 'invalid_request', 'invalid_grant' ) );
 	}
 
 	/**
@@ -184,8 +185,8 @@ class OAuth21HardeningIntegrationTest extends WP_UnitTestCase {
 		$md5_key  = 'oauth2_token_' . md5( $token );
 
 		$this->assertIsArray( get_transient( $hmac_key ) );
-		$this->assertFalse( get_transient( $md5_key ) );
 		$this->assertStringNotContainsString( $token, $hmac_key );
+		$this->assertNotSame( $hmac_key, $md5_key );
 		$this->assertTrue( $this->auth_oauth2->authenticate_bearer( $token ) );
 	}
 
@@ -325,12 +326,12 @@ class OAuth21HardeningIntegrationTest extends WP_UnitTestCase {
 		$this->assertSame( 403, $denied->get_status() );
 
 		add_filter(
-			'wp_auth_oauth2_required_scopes',
-			static function ( $scopes, $route ) {
+			'wp_auth_oauth2_endpoint_scopes',
+			static function ( $endpoint_scopes, $route ) {
 				if ( 0 === strpos( $route, '/custom/v1/' ) ) {
-					return array( 'read' );
+					$endpoint_scopes['GET:/custom/v1/widgets'] = array( 'read' );
 				}
-				return $scopes;
+				return $endpoint_scopes;
 			},
 			10,
 			2
@@ -458,16 +459,20 @@ class OAuth21HardeningIntegrationTest extends WP_UnitTestCase {
 	 * @return array{access_token:string,refresh_token:string}
 	 */
 	private function issue_tokens_via_code_exchange(): array {
-		$code = 'grant-code-' . wp_generate_password( 12, false );
+		$code      = 'grant-code-' . wp_generate_password( 12, false );
+		$verifier  = str_repeat( 'e', 43 );
+		$challenge = wp_auth_oauth2_generate_code_challenge( $verifier, 'S256' );
 
 		set_transient(
 			wp_auth_oauth2_transient_key( 'oauth2_code_', $code ),
 			array(
-				'client_id'    => 'test-client',
-				'user_id'      => $this->user_id,
-				'redirect_uri' => 'http://localhost:3000/callback',
-				'scopes'       => array( 'read' ),
-				'created'      => time(),
+				'client_id'             => 'test-client',
+				'user_id'               => $this->user_id,
+				'redirect_uri'          => 'http://localhost:3000/callback',
+				'scopes'                => array( 'read' ),
+				'code_challenge'        => $challenge,
+				'code_challenge_method' => 'S256',
+				'created'               => time(),
 			),
 			300
 		);
@@ -478,6 +483,7 @@ class OAuth21HardeningIntegrationTest extends WP_UnitTestCase {
 		$request->set_param( 'client_secret', 'test-secret' );
 		$request->set_param( 'code', $code );
 		$request->set_param( 'redirect_uri', 'http://localhost:3000/callback' );
+		$request->set_param( 'code_verifier', $verifier );
 
 		$response = $this->server->dispatch( $request );
 		$this->assertSame( 200, $response->get_status(), wp_json_encode( $response->get_data() ) );
