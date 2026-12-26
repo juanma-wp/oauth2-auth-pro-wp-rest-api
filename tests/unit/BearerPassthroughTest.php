@@ -258,7 +258,7 @@ class BearerPassthroughTest extends TestCase {
 	public function testLegacyUnprefixedTokenAuthenticates(): void {
 		$token = wp_auth_oauth2_generate_token( 48 );
 		set_transient(
-			'oauth2_token_' . md5( $token ),
+			wp_auth_oauth2_transient_key( 'oauth2_token_', $token ),
 			array(
 				'user_id'   => 9,
 				'scopes'    => array( 'read' ),

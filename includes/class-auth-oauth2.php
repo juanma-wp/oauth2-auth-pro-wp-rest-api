@@ -51,6 +51,9 @@ class Auth_OAuth2 {
 		'manage_categories' => 'Create and manage categories and tags',
 		'manage_plugins'    => 'Install and manage plugins (admin only)',
 		'manage_options'    => 'Modify site settings and options (admin only)',
+		'mcp'               => 'Connect MCP clients and agent workflows to this site',
+		'abilities:read'    => 'List and inspect WordPress Abilities',
+		'abilities:execute' => 'Execute WordPress Abilities',
 	);
 
 	/**
@@ -131,14 +134,14 @@ class Auth_OAuth2 {
 					'grant_type'    => array(
 						'required' => true,
 						'type'     => 'string',
-						'enum'     => array( 'authorization_code' ),
+						'enum'     => array( 'authorization_code', 'refresh_token' ),
 					),
 					'code'          => array(
-						'required' => true,
+						'required' => false,
 						'type'     => 'string',
 					),
 					'redirect_uri'  => array(
-						'required' => true,
+						'required' => false,
 						'type'     => 'string',
 					),
 					'client_id'     => array(
@@ -151,9 +154,19 @@ class Auth_OAuth2 {
 						'description' => 'Optional for public clients that use PKCE. Verified when present.',
 					),
 					'code_verifier' => array(
-						'required'    => true,
+						'required'    => false,
 						'type'        => 'string',
 						'description' => 'PKCE code verifier',
+					),
+					'refresh_token' => array(
+						'required'    => false,
+						'type'        => 'string',
+						'description' => 'Refresh token for grant_type=refresh_token',
+					),
+					'scope'         => array(
+						'required'    => false,
+						'type'        => 'string',
+						'description' => 'Optional subset of originally granted scopes',
 					),
 				),
 			)
@@ -452,6 +465,10 @@ class Auth_OAuth2 {
 				return user_can( $user, 'activate_plugins' );
 			case 'manage_options':
 				return user_can( $user, 'manage_options' );
+			case 'mcp':
+			case 'abilities:read':
+			case 'abilities:execute':
+				return user_can( $user, 'read' );
 			default:
 				return false;
 		}
@@ -1018,21 +1035,44 @@ class Auth_OAuth2 {
 	 * @return void
 	 */
 	public function add_cors_support(): void {
-		// rest_api_init has started. Priority 99 still runs in this request
-		// and removes core's reflect-any-origin callback before the response.
-		\OAuth2AuthPro\Vendor\WPRestAuth\AuthToolkit\Http\Cors::enableForWordPress(
-			wp_auth_oauth2_get_cors_allowlist()
+		// Keep WordPress core CORS for non-OAuth REST routes, including MCP,
+		// Abilities, and discovery. Strict allowlist CORS is applied only to
+		// /oauth2/v1/* unless a site overrides wp_auth_oauth2_strict_cors_request.
+		add_filter(
+			'rest_pre_serve_request',
+			array( $this, 'maybe_disable_core_cors_for_oauth' ),
+			0,
+			4
 		);
 
 		add_filter(
 			'rest_pre_serve_request',
 			function ( $served, $result, $request, $server ) {
-				wp_auth_oauth2_maybe_add_cors_headers();
+				if ( wp_auth_oauth2_request_uses_strict_cors( $request ) ) {
+					wp_auth_oauth2_maybe_add_cors_headers();
+				}
 				return $served;
 			},
 			15,
 			4
 		);
+	}
+
+	/**
+	 * Remove core's reflect-any-origin CORS callback for OAuth routes only.
+	 *
+	 * @param mixed           $served  Whether the request has already been served.
+	 * @param mixed           $result  Dispatch result.
+	 * @param WP_REST_Request $request REST request.
+	 * @param WP_REST_Server  $server  REST server.
+	 * @return mixed Unchanged serve flag.
+	 */
+	public function maybe_disable_core_cors_for_oauth( $served, $result, $request, $server ) {
+		if ( wp_auth_oauth2_request_uses_strict_cors( $request ) ) {
+			remove_filter( 'rest_pre_serve_request', 'rest_send_cors_headers', 10 );
+		}
+
+		return $served;
 	}
 
 	/**
@@ -1096,10 +1136,22 @@ class Auth_OAuth2 {
 		$client_secret = $request->get_param( 'client_secret' );
 		$code_verifier = (string) $request->get_param( 'code_verifier' );
 
+		if ( 'refresh_token' === $grant_type ) {
+			return $this->handle_refresh_token_grant( $request );
+		}
+
 		if ( 'authorization_code' !== $grant_type ) {
 			return wp_auth_oauth2_error_response(
 				'unsupported_grant_type',
-				'Only authorization_code grant type is supported',
+				'Supported grant types are authorization_code and refresh_token',
+				400
+			);
+		}
+
+		if ( '' === $code || '' === $redirect_uri ) {
+			return wp_auth_oauth2_error_response(
+				'invalid_request',
+				'code and redirect_uri are required for the authorization_code grant',
 				400
 			);
 		}
@@ -1215,12 +1267,125 @@ class Auth_OAuth2 {
 
 		return wp_auth_oauth2_success_response(
 			array(
-				'access_token' => $access_token,
-				'token_type'   => 'Bearer',
-				'expires_in'   => self::TOKEN_TTL,
-				'scope'        => implode( ' ', $approved_scopes ),
+				'access_token'  => $access_token,
+				'token_type'    => 'Bearer',
+				'expires_in'    => self::TOKEN_TTL,
+				'refresh_token' => $refresh_token,
+				'scope'         => implode( ' ', $approved_scopes ),
 			),
 			'Token generated successfully',
+			200
+		);
+	}
+
+	/**
+	 * Handle grant_type=refresh_token on the token endpoint.
+	 *
+	 * @param WP_REST_Request $request REST request.
+	 * @return WP_REST_Response|WP_Error Token response or error.
+	 */
+	private function handle_refresh_token_grant( WP_REST_Request $request ) {
+		$refresh_token   = (string) $request->get_param( 'refresh_token' );
+		$client_id       = (string) $request->get_param( 'client_id' );
+		$client_secret   = $request->get_param( 'client_secret' );
+		$requested_scope = $request->get_param( 'scope' );
+
+		if ( '' === $refresh_token || '' === $client_id ) {
+			return wp_auth_oauth2_error_response(
+				'invalid_request',
+				'refresh_token and client_id are required',
+				400
+			);
+		}
+
+		$client = $this->get_client( $client_id );
+		if ( ! $client ) {
+			return wp_auth_oauth2_error_response(
+				'invalid_client',
+				'Invalid client',
+				401
+			);
+		}
+
+		if ( is_string( $client_secret ) && '' !== $client_secret ) {
+			$stored_secret = isset( $client['client_secret'] ) ? (string) $client['client_secret'] : '';
+			if ( '' === $stored_secret || ! wp_check_password( $client_secret, $stored_secret ) ) {
+				return wp_auth_oauth2_error_response(
+					'invalid_client',
+					'Invalid client credentials',
+					401
+				);
+			}
+		}
+
+		$token_data = $this->validate_oauth2_refresh_token( $refresh_token );
+		if ( is_wp_error( $token_data ) ) {
+			return wp_auth_oauth2_error_response(
+				'invalid_grant',
+				'Invalid or expired refresh token',
+				400
+			);
+		}
+
+		if ( ! wp_auth_oauth2_hash_equals( (string) $token_data['client_id'], $client_id ) ) {
+			return wp_auth_oauth2_error_response(
+				'invalid_grant',
+				'Refresh token was issued to another client',
+				400
+			);
+		}
+
+		$user = get_user_by( 'id', $token_data['user_id'] );
+		if ( ! $user ) {
+			return wp_auth_oauth2_error_response(
+				'invalid_grant',
+				'User not found',
+				400
+			);
+		}
+
+		$approved_scopes = json_decode( (string) $token_data['scopes'], true );
+		if ( ! is_array( $approved_scopes ) || empty( $approved_scopes ) ) {
+			$approved_scopes = array( 'read' );
+		}
+
+		if ( ! empty( $requested_scope ) ) {
+			$requested_scopes = $this->parse_scopes( (string) $requested_scope );
+			foreach ( $requested_scopes as $scope ) {
+				if ( ! in_array( $scope, $approved_scopes, true ) ) {
+					return wp_auth_oauth2_error_response(
+						'invalid_scope',
+						'Requested scope exceeds the original grant',
+						400
+					);
+				}
+			}
+			if ( ! empty( $requested_scopes ) ) {
+				$approved_scopes = $requested_scopes;
+			}
+		}
+
+		$access_token      = $this->issue_access_token( (int) $token_data['user_id'], $client_id, $approved_scopes );
+		$new_refresh_token = wp_auth_oauth2_generate_token( 64 );
+		$refresh_expires   = time() + self::REFRESH_TTL;
+
+		$this->rotate_oauth2_refresh_token(
+			$refresh_token,
+			$new_refresh_token,
+			(int) $token_data['user_id'],
+			$refresh_expires,
+			$client_id,
+			$approved_scopes
+		);
+
+		return new WP_REST_Response(
+			array(
+				'access_token'  => $access_token,
+				'token_type'    => 'Bearer',
+				'expires_in'    => self::TOKEN_TTL,
+				'refresh_token' => $new_refresh_token,
+				'scope'         => implode( ' ', $approved_scopes ),
+			),
 			200
 		);
 	}
@@ -1981,6 +2146,14 @@ class Auth_OAuth2 {
 			'DELETE:/wp/v2/plugins/*'    => array( 'manage_plugins' ),
 			'GET:/wp/v2/themes'          => array( 'edit_theme' ),
 			'GET:/wp/v2/themes/*'        => array( 'edit_theme' ),
+
+			// MCP adapter routes.
+			'GET:/mcp'                   => array( 'mcp' ),
+			'POST:/mcp'                  => array( 'mcp' ),
+			'DELETE:/mcp'                => array( 'mcp' ),
+			'GET:/mcp/*'                 => array( 'mcp' ),
+			'POST:/mcp/*'                => array( 'mcp' ),
+			'DELETE:/mcp/*'              => array( 'mcp' ),
 		);
 
 		$route_pattern = $method . ':' . $route;
@@ -2004,7 +2177,37 @@ class Auth_OAuth2 {
 			}
 		}
 
+		$normalized_route = wp_auth_oauth2_normalize_rest_route( $route );
+
+		if ( '/mcp' === $normalized_route || 0 === strpos( $normalized_route, '/mcp/' ) ) {
+			return array( 'mcp' );
+		}
+
+		if ( '/wp-abilities/v1' === $normalized_route || 0 === strpos( $normalized_route, '/wp-abilities/v1/' ) ) {
+			if ( $this->is_abilities_execute_route( $normalized_route, $method ) ) {
+				return array( 'abilities:execute' );
+			}
+
+			return array( 'abilities:read' );
+		}
+
 		return array();
+	}
+
+	/**
+	 * Whether an Abilities route executes an ability rather than reading metadata.
+	 *
+	 * @param string $route  Normalized REST route.
+	 * @param string $method HTTP method.
+	 * @return bool True when the abilities:execute scope is required.
+	 */
+	private function is_abilities_execute_route( string $route, string $method ): bool {
+		$method = strtoupper( $method );
+		if ( ! in_array( $method, array( 'GET', 'HEAD', 'OPTIONS' ), true ) ) {
+			return true;
+		}
+
+		return (bool) preg_match( '#/run$#', $route );
 	}
 
 	/**

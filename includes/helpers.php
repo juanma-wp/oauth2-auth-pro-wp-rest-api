@@ -41,6 +41,22 @@ function wp_auth_oauth2_hash_token( string $token, string $secret ): string {
 }
 
 /**
+ * Build an HMAC-SHA256 transient key for an authorization code or access token.
+ *
+ * @param string $prefix Transient key prefix, such as oauth2_code_ or oauth2_token_.
+ * @param string $value  Raw authorization code or access token.
+ * @return string Transient key.
+ */
+function wp_auth_oauth2_transient_key( string $prefix, string $value ): string {
+	$secret = defined( 'WP_OAUTH2_SECRET' ) ? (string) WP_OAUTH2_SECRET : '';
+	if ( '' === $secret ) {
+		$secret = 'wp-oauth2-unconfigured-hmac-secret';
+	}
+
+	return $prefix . wp_auth_oauth2_hash_token( $value, $secret );
+}
+
+/**
  * Get client IP address
  */
 function wp_auth_oauth2_get_ip_address(): string {
@@ -141,10 +157,55 @@ function wp_auth_oauth2_is_valid_origin( string $origin ): bool {
 }
 
 /**
+ * Normalize a REST route for prefix comparisons.
+ *
+ * @param string $route REST route.
+ * @return string Normalized route beginning with a slash.
+ */
+function wp_auth_oauth2_normalize_rest_route( string $route ): string {
+	$route = '/' . ltrim( $route, '/' );
+	if ( '/' !== $route ) {
+		$route = rtrim( $route, '/' );
+	}
+
+	return '' === $route ? '/' : $route;
+}
+
+/**
+ * Whether a REST route should use this plugin's strict OAuth CORS policy.
+ *
+ * Strict allowlist CORS applies to /oauth2/v1/* only. MCP, Abilities, and
+ * discovery routes keep WordPress core CORS so browser-based agent clients
+ * are not blocked by the OAuth origin allowlist.
+ *
+ * @param object|null $request REST request.
+ * @param string      $route   Optional route when no request object exists.
+ * @return bool True when strict OAuth CORS should be applied.
+ */
+function wp_auth_oauth2_request_uses_strict_cors( $request = null, string $route = '' ): bool {
+	if ( is_object( $request ) && method_exists( $request, 'get_route' ) ) {
+		$route = (string) $request->get_route();
+	}
+
+	$route  = wp_auth_oauth2_normalize_rest_route( $route );
+	$strict = ( '/oauth2/v1' === $route || 0 === strpos( $route, '/oauth2/v1/' ) );
+
+	/**
+	 * Filters whether the current REST request uses strict OAuth CORS.
+	 *
+	 * @param bool        $strict  Whether strict CORS applies.
+	 * @param string      $route   Normalized REST route.
+	 * @param object|null $request REST request, if available.
+	 */
+	return (bool) apply_filters( 'wp_auth_oauth2_strict_cors_request', $strict, $route, $request );
+}
+
+/**
  * Add CORS headers if needed.
  *
- * The toolkit removes WordPress core's rest_send_cors_headers callback and
- * emits credentialed headers only for an allowlisted origin.
+ * Callers must invoke this only for routes that opted into strict OAuth CORS.
+ * The toolkit then removes WordPress core's rest_send_cors_headers callback
+ * for that request and emits credentialed headers only for an allowlisted origin.
  *
  * @return void
  */
@@ -311,6 +372,9 @@ function wp_auth_oauth2_get_available_scopes(): array {
 		'manage_categories' => 'Create and manage categories and tags',
 		'manage_plugins'    => 'Install and manage plugins (admin only)',
 		'manage_options'    => 'Modify site settings and options (admin only)',
+		'mcp'               => 'Connect MCP clients and agent workflows to this site',
+		'abilities:read'    => 'List and inspect WordPress Abilities',
+		'abilities:execute' => 'Execute WordPress Abilities',
 	);
 
 	return apply_filters( 'wp_auth_oauth2_available_scopes', $scopes );
@@ -336,6 +400,9 @@ function wp_auth_oauth2_user_can_access_scope( WP_User $user, string $scope ): b
 		'manage_categories' => 'manage_categories',
 		'manage_plugins'    => 'activate_plugins',
 		'manage_options'    => 'manage_options',
+		'mcp'               => 'read',
+		'abilities:read'    => 'read',
+		'abilities:execute' => 'read',
 	);
 
 	$capability = $scope_capabilities[ $scope ] ?? false;

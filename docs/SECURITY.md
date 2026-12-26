@@ -101,6 +101,10 @@ if (!wp_auth_oauth2_verify_code_challenge($code_verifier, $code_challenge, 'S256
 
 Refresh tokens are long-lived credentials (30 days by default) that allow clients to obtain new access tokens without requiring the user to re-authenticate. **Protecting refresh tokens is critical** since they're the most sensitive credential in OAuth2.
 
+### Standard refresh_token grant
+
+Non-browser clients can send `grant_type=refresh_token` to `/wp-json/oauth2/v1/token` with `refresh_token`, `client_id`, and an optional `client_secret` for confidential clients. The authorization server rotates the refresh token and returns standard OAuth 2.1 JSON: `access_token`, `token_type`, `expires_in`, `refresh_token`, and `scope`. Browser SPAs can continue using the HttpOnly cookie endpoint at `/wp-json/oauth2/v1/refresh`.
+
 ### Storage Method: HttpOnly Cookies
 
 The plugin stores refresh tokens in **HttpOnly, Secure cookies** with restricted paths.
@@ -184,6 +188,9 @@ The plugin implements **fine-grained permission control** through OAuth2 scopes,
 | `manage_categories` | Manage categories and tags | `manage_categories` |
 | `moderate_comments` | Moderate comments | `moderate_comments` |
 | `edit_theme` | Modify theme settings | `edit_theme_options` |
+| `mcp` | MCP and agent workflows | `read` |
+| `abilities:read` | List and inspect Abilities | `read` |
+| `abilities:execute` | Execute Abilities | `read` |
 
 ### How It Works
 
